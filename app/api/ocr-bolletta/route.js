@@ -83,10 +83,17 @@ const TOOL_SCHEMA = {
             f1_kwh: {
               type: ["number", "null"],
               description:
-                "kWh in fascia F1 per quel mese. Due modi per ottenerlo, in ordine di preferenza: (1) se la fonte riporta un numero esplicito separato per fascia, usalo esattamente; (2) se la fonte mostra solo una barra/colonna impilata colorata (con legenda F1/F2/F3) e il totale del mese è riportato come testo accanto o sotto la barra, stima questo valore dalla proporzione visiva occupata dal colore F1 nell'altezza della barra di quel mese, scalata in modo che f1_kwh+f2_kwh+f3_kwh sommino esattamente al totale_kwh di quel mese. Usa null SOLO se la fonte non mostra alcuna suddivisione per fascia per quel mese (es. barra di un solo colore, o bolletta monoraria).",
+                "kWh in fascia F1 per quel mese, SOLO se la fonte riporta esplicitamente questo valore separato per fascia (es. colonna F1 in una tabella, o un numero scritto accanto al segmento). Se la fonte mostra solo una barra/colonna colorata SENZA numeri di fascia, NON stimare tu questo valore: usa invece f1_pct_mese (vedi sotto) e lascia f1_kwh a null — il valore in kWh verrà calcolato automaticamente dal sistema moltiplicando la percentuale per il totale del mese.",
             },
-            f2_kwh: { type: ["number", "null"], description: "kWh in fascia F2 per quel mese (stessa logica di f1_kwh, ma per il colore/fascia F2)." },
-            f3_kwh: { type: ["number", "null"], description: "kWh in fascia F3 per quel mese (stessa logica di f1_kwh, ma per il colore/fascia F3)." },
+            f2_kwh: { type: ["number", "null"], description: "kWh in fascia F2 per quel mese (stessa logica di f1_kwh: solo valore esplicito, altrimenti null e usa f2_pct_mese)." },
+            f3_kwh: { type: ["number", "null"], description: "kWh in fascia F3 per quel mese (stessa logica di f1_kwh: solo valore esplicito, altrimenti null e usa f3_pct_mese)." },
+            f1_pct_mese: {
+              type: ["number", "null"],
+              description:
+                "Percentuale (0-100) del consumo di QUESTO mese nella fascia F1, da usare quando la fonte mostra una barra/colonna impilata colorata (legenda F1/F2/F3) SENZA numeri di fascia espliciti, ma con il totale del mese scritto come testo. Stima SOLO la proporzione visiva occupata dal colore F1 nell'altezza della barra di quel mese (es. se il segmento F1 occupa circa il 60% dell'altezza totale, f1_pct_mese = 60) — non calcolare tu i kWh, non moltiplicare per il totale: a quello pensa il sistema. f1_pct_mese+f2_pct_mese+f3_pct_mese devono sommare approssimativamente a 100. Usa null se non c'è alcuna barra colorata per quel mese, o se hai già compilato f1_kwh/f2_kwh/f3_kwh espliciti.",
+            },
+            f2_pct_mese: { type: ["number", "null"], description: "Percentuale (0-100) del mese in fascia F2, stessa logica di f1_pct_mese (colore F2)." },
+            f3_pct_mese: { type: ["number", "null"], description: "Percentuale (0-100) del mese in fascia F3, stessa logica di f1_pct_mese (colore F3)." },
           },
           required: ["mese"],
         },
@@ -112,8 +119,8 @@ const PROMPT_TEXT =
   "Estrai quello che riesci a leggere con sicurezza, usando lo strumento fornito:\n\n" +
   "1. ANDAMENTO MENSILE DEI CONSUMI (andamento_consumi): cerca un grafico o una tabella con i consumi mese per mese (tipicamente 'andamento dei consumi', 'dettaglio consumi', un riepilogo letture, oppure una tabella con colonne come Mese|F1|F2|F3|Totale). Per ogni mese che riesci a leggere con certezza:\n" +
   "   - se la fonte mostra i kWh già separati per fascia (colonne F1/F2/F3), riporta f1_kwh/f2_kwh/f3_kwh per quel mese — questo è il dato più preciso possibile: la ripartizione reale tra fasce cambia da mese a mese (es. un mese può avere più F1 e un altro più F3) e NON va mai approssimata applicando un'unica percentuale fissa a tutti i mesi;\n" +
-  "   - CASO FREQUENTE — grafico a barre impilate per mese con totale in testo ma SENZA numeri di fascia: molti portali fornitore (es. 'Dettaglio dei dati di consumo degli ultimi N mesi') mostrano una barra per mese suddivisa in tre segmenti colorati (uno per F1, F2, F3, secondo la legenda del grafico — i colori variano da fornitore a fornitore, non assumere un ordine fisso) e, sotto o accanto ogni barra, il totale di quel mese scritto come testo (es. 'Volume 9.066 kWh', 'Consumo Mese 05/25'). In questo caso NON lasciare f1_kwh/f2_kwh/f3_kwh a null: leggi il totale testuale di quel mese (è testo, affidabile) e stima la ripartizione tra le fasce dalla proporzione visiva occupata da ciascun colore nell'altezza della barra (es. se il segmento del colore F1 occupa circa il 60% dell'altezza totale della barra, f1_kwh ≈ 60% del totale), scalando i tre valori in modo che sommino esattamente al totale letto. È una stima visiva, meno precisa di un numero esplicito, ma va comunque fornita — non è un caso da trattare come 'solo totale mensile': abbassa pure la confidence complessiva se l'immagine è piccola o poco nitida, ma non omettere la ripartizione;\n" +
-  "   - se la fonte mostra solo un totale mensile senza ALCUNA indicazione visiva o numerica delle fasce (es. una singola barra di un colore uniforme, o solo una cifra), riporta solo totale_kwh e lascia f1_kwh/f2_kwh/f3_kwh a null.\n" +
+  "   - CASO FREQUENTE — grafico a barre impilate per mese con totale in testo ma SENZA numeri di fascia: molti portali fornitore (es. 'Dettaglio dei dati di consumo degli ultimi N mesi') mostrano una barra per mese suddivisa in tre segmenti colorati (uno per F1, F2, F3, secondo la legenda del grafico — i colori variano da fornitore a fornitore, non assumere un ordine fisso) e, sotto o accanto ogni barra, il totale di quel mese scritto come testo (es. 'Volume 9.066 kWh', 'Consumo Mese 05/25'). In questo caso: leggi il totale testuale di quel mese in totale_kwh (è testo, affidabile, riportalo esattamente) e stima la SOLA PROPORZIONE visiva di ciascun colore nell'altezza della barra come percentuale in f1_pct_mese/f2_pct_mese/f3_pct_mese (che devono sommare a circa 100). NON provare tu a calcolare quanti kWh corrispondono e NON scrivere numeri piccoli o arbitrari in f1_kwh/f2_kwh/f3_kwh in questo caso (lasciali null): la moltiplicazione percentuale×totale la fa il sistema, in modo esatto — se la fai tu a occhio rischi di riportare numeri scollegati dal reale ordine di grandezza del totale (es. '5/3/2' invece di migliaia di kWh). Questo caso NON va trattato come 'solo totale mensile senza fasce': la ripartizione per fascia va comunque fornita, tramite le percentuali;\n" +
+  "   - se la fonte mostra solo un totale mensile senza ALCUNA indicazione visiva o numerica delle fasce (es. una singola barra di un colore uniforme, o solo una cifra), riporta solo totale_kwh e lascia a null sia f1_kwh/f2_kwh/f3_kwh sia f1_pct_mese/f2_pct_mese/f3_pct_mese.\n" +
   "   IMPORTANTE su mese/anno: questo tipo di grafico o tabella mostra quasi sempre una finestra mobile degli ultimi 12 mesi (es. da ottobre di due anni fa a settembre dell'anno corrente), NON l'anno solare gennaio-dicembre nell'ordine in cui appaiono le voci: leggi sempre l'etichetta del mese (ed eventualmente l'anno) di ciascuna voce, non assumere che la prima sia gennaio. Se una riga/voce è bimestrale, dividi ogni valore a metà tra i due mesi del bimestre e crea due voci separate. Ometti del tutto un mese che non riesci a leggere con sufficiente certezza: NON creare una voce con valori a 0 o indovinati.\n\n" +
   "2. FASCE F1/F2/F3 IN PERCENTUALE (f1_pct/f2_pct/f3_pct): usa questo SOLO quando NON riesci a leggere una scomposizione per fascia mese per mese (punto 1), ma la bolletta riporta comunque una ripartizione complessiva tra le fasce (tipicamente un grafico a torta riferito all'intero periodo). Le tre percentuali devono sommare a 100. Se la bolletta è invece monoraria / a fascia unica (nessuna suddivisione F1/F2/F3), imposta tariffa_a_fasce a false e lascia f1_pct/f2_pct/f3_pct a null: non inventare una ripartizione.\n\n" +
   "3. CONSUMO ANNUO (consumo_annuo_kwh): cerca un totale esplicito (es. 'consumo annuo', 'kWh fatturati negli ultimi 12 mesi', totale di un riepilogo annuale). Se non c'è un totale esplicito ma riesci a leggere per intero (tutti e 12 i mesi) il punto 1, puoi calcolare il totale annuo sommandone i valori.\n\n" +
@@ -136,19 +143,36 @@ async function preprocessImage(arrayBuffer, mediaType) {
   }
 }
 
-// Da un'unica lista di voci {mese, anno, totale_kwh, f1_kwh, f2_kwh, f3_kwh}
-// (parzialmente valorizzate: ogni campo può essere assente/null) ricava due
-// array fissi di 12 posizioni (indice 0 = gennaio ... 11 = dicembre):
+// Da un'unica lista di voci {mese, anno, totale_kwh, f1_kwh, f2_kwh, f3_kwh,
+// f1_pct_mese, f2_pct_mese, f3_pct_mese} (parzialmente valorizzate: ogni
+// campo può essere assente/null) ricava due array fissi di 12 posizioni
+// (indice 0 = gennaio ... 11 = dicembre):
 // - monthlyKwh: il totale mensile (letto direttamente, o calcolato sommando
 //   f1+f2+f3 quando il totale non è indicato separatamente);
 // - monthlyDetail: la scomposizione {f1,f2,f3} per i soli mesi in cui è
-//   stata letta per intero.
+//   stata letta per intero (direttamente, o ricavata moltiplicando le
+//   percentuali di proporzione visiva f1_pct_mese/f2_pct_mese/f3_pct_mese
+//   per il totale esplicito del mese).
 // In caso di più voci per lo stesso mese (doppioni), si preferisce quella
 // con l'anno più recente. Qualunque valore pari a 0 (o negativo) viene
 // scartato come inaffidabile: un consumo realmente nullo per un mese o una
 // fascia intera è praticamente inesistente in una bolletta reale, quindi
 // uno 0 è quasi sempre un segnaposto inventato dal modello piuttosto che un
 // dato vero — meglio trattare quel mese come "non letto" che mostrarlo.
+//
+// IMPORTANTE: la moltiplicazione percentuale×totale viene fatta QUI, non
+// lasciata al modello — chiedere al modello di "stimare a occhio la
+// proporzione E fare l'aritmetica" in un'unica risposta strutturata (senza
+// un vero spazio di ragionamento, essendo una tool call forzata) lo portava
+// a scrivere in f1_kwh/f2_kwh/f3_kwh numeri piccoli e arbitrari (es. 5/3/2)
+// scollegati dal reale ordine di grandezza del totale della bolletta.
+// Separare "leggi il totale (testo, affidabile)" da "stima la proporzione
+// visiva (percentuale)" e fare i conti in codice elimina quell'errore.
+// Come ulteriore rete di sicurezza, se nonostante le istruzioni il modello
+// scrive comunque dei kWh di fascia "espliciti" che non tornano con un
+// totale esplicito del mese (scarto oltre il 15%), li riscaliamo
+// proporzionalmente sul totale reale invece di scartarli: mantiene la
+// ripartizione relativa stimata ma la allinea all'ordine di grandezza vero.
 function buildMonthlyArrays(andamentoConsumi) {
   if (!Array.isArray(andamentoConsumi) || andamentoConsumi.length === 0) {
     return { monthlyKwh: null, monthlyDetail: null };
@@ -163,19 +187,56 @@ function buildMonthlyArrays(andamentoConsumi) {
     if (mese < 1 || mese > 12) continue;
     const anno = typeof entry.anno === "number" ? Math.round(entry.anno) : null;
 
-    const f1 = typeof entry.f1_kwh === "number" && Number.isFinite(entry.f1_kwh) ? entry.f1_kwh : null;
-    const f2 = typeof entry.f2_kwh === "number" && Number.isFinite(entry.f2_kwh) ? entry.f2_kwh : null;
-    const f3 = typeof entry.f3_kwh === "number" && Number.isFinite(entry.f3_kwh) ? entry.f3_kwh : null;
-    const haveFasceComplete = f1 !== null && f2 !== null && f3 !== null && f1 >= 0 && f2 >= 0 && f3 >= 0 && f1 + f2 + f3 > 0;
+    const totaleEsplicito =
+      typeof entry.totale_kwh === "number" && Number.isFinite(entry.totale_kwh) && entry.totale_kwh > 0
+        ? entry.totale_kwh
+        : null;
 
-    if (haveFasceComplete) {
+    let f1 = typeof entry.f1_kwh === "number" && Number.isFinite(entry.f1_kwh) && entry.f1_kwh >= 0 ? entry.f1_kwh : null;
+    let f2 = typeof entry.f2_kwh === "number" && Number.isFinite(entry.f2_kwh) && entry.f2_kwh >= 0 ? entry.f2_kwh : null;
+    let f3 = typeof entry.f3_kwh === "number" && Number.isFinite(entry.f3_kwh) && entry.f3_kwh >= 0 ? entry.f3_kwh : null;
+    let haveFasce = f1 !== null && f2 !== null && f3 !== null && f1 + f2 + f3 > 0;
+
+    // Nessun kWh esplicito di fascia, ma totale noto e percentuali di
+    // proporzione visiva lette dal grafico a barre: calcoliamo noi i kWh.
+    if (!haveFasce && totaleEsplicito !== null) {
+      const p1 = typeof entry.f1_pct_mese === "number" && Number.isFinite(entry.f1_pct_mese) ? entry.f1_pct_mese : null;
+      const p2 = typeof entry.f2_pct_mese === "number" && Number.isFinite(entry.f2_pct_mese) ? entry.f2_pct_mese : null;
+      const p3 = typeof entry.f3_pct_mese === "number" && Number.isFinite(entry.f3_pct_mese) ? entry.f3_pct_mese : null;
+      const sommaPct = p1 !== null && p2 !== null && p3 !== null ? p1 + p2 + p3 : null;
+      // Tolleranza ampia (80-120): è una stima visiva, non deve sommare a
+      // esattamente 100. Fuori da questo range i valori non sono
+      // attendibili (es. il modello ha scritto un rapporto arbitrario tipo
+      // 5/3/2 invece di percentuali) e li ignoriamo piuttosto che usarli.
+      if (sommaPct !== null && sommaPct >= 80 && sommaPct <= 120 && p1 >= 0 && p2 >= 0 && p3 >= 0) {
+        f1 = Math.round((totaleEsplicito * p1) / sommaPct);
+        f2 = Math.round((totaleEsplicito * p2) / sommaPct);
+        f3 = Math.max(0, Math.round(totaleEsplicito - f1 - f2));
+        haveFasce = f1 + f2 + f3 > 0;
+      }
+    }
+
+    // Rete di sicurezza: se abbiamo sia una ripartizione per fascia sia un
+    // totale esplicito del mese e i due non tornano (scarto oltre il 15%),
+    // riscaliamo la ripartizione mantenendo le proporzioni relative ma
+    // allineandola al totale reale, invece di mostrare numeri scollegati.
+    if (haveFasce && totaleEsplicito !== null) {
+      const sommaFasce = f1 + f2 + f3;
+      if (sommaFasce > 0 && Math.abs(sommaFasce - totaleEsplicito) / totaleEsplicito > 0.15) {
+        const scala = totaleEsplicito / sommaFasce;
+        f1 = Math.round(f1 * scala);
+        f2 = Math.round(f2 * scala);
+        f3 = Math.max(0, Math.round(totaleEsplicito - f1 - f2));
+      }
+    }
+
+    if (haveFasce) {
       const existing = perMeseDettaglio.get(mese);
       const preferNew = !existing || (anno !== null && (existing.anno === null || anno > existing.anno));
       if (preferNew) perMeseDettaglio.set(mese, { anno, f1, f2, f3 });
     }
 
-    let totale = typeof entry.totale_kwh === "number" && Number.isFinite(entry.totale_kwh) ? entry.totale_kwh : null;
-    if (totale === null && haveFasceComplete) totale = f1 + f2 + f3;
+    const totale = totaleEsplicito !== null ? totaleEsplicito : haveFasce ? f1 + f2 + f3 : null;
     if (totale !== null && totale > 0) {
       const existing = perMeseTotale.get(mese);
       const preferNew = !existing || (anno !== null && (existing.anno === null || anno > existing.anno));
