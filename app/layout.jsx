@@ -1,9 +1,10 @@
 import "./globals.css";
 import "./theme-v2.css";
+import "./shell.css";
 import { ClerkProvider } from "@clerk/nextjs";
 import { itIT } from "@clerk/localizations";
 
-export const viewport = { width: "device-width", initialScale: 1, themeColor: "#0B3D2E" };
+export const viewport = { width: "device-width", initialScale: 1, themeColor: "#12808A" };
 
 export const metadata = {
   title: "Preventivo Fotovoltaico",

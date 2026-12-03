@@ -107,7 +107,6 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
 
   return (
     <section className="block ppa-block" id="f">
-      <div className="block-head"><span className="block-tag ppa">F</span><h2>Vendita energia — PPA</h2></div>
       <div className="block-desc">
         Il cliente non paga l&apos;impianto: lo installiamo a nostre spese e gli vendiamo l&apos;energia a tariffa fissa, più bassa di quella attuale, per tutta la durata dell&apos;accordo. L&apos;obiettivo è rientrare dell&apos;investimento nella prima parte del contratto e guadagnare nella restante.
       </div>
@@ -119,7 +118,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
           <div className="field">
             <label>Costo effettivo impianto (€)</label>
             <input type="number" min="0" step="100" inputMode="decimal" placeholder="es. 42000" value={costo} onChange={(e) => cambiaCosto(e.target.value)} />
-            <p className="hint">Il costo reale per noi (più basso del prezzo di listino){costoListino > 0 ? ` — listino proposto in Sezione C: ${eur(costoListino)}` : ""}.</p>
+            <p className="hint">Il costo reale per noi (più basso del prezzo di listino){costoListino > 0 ? ` — listino proposto in Dimensionamento: ${eur(costoListino)}` : ""}.</p>
           </div>
           <div className="field">
             <label>Anticipo del cliente (€)</label>
@@ -145,7 +144,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
 
         <div className="card">
           <h3>Dati dall&apos;analisi <span className="ppa-tag">automatici</span></h3>
-          <div className="card-note">Letti dalle Sezioni B e C — non da reinserire</div>
+          <div className="card-note">Letti da Dimensionamento e Vantaggi — non da reinserire</div>
           <div className="ppa-row"><span>Produzione totale annua impianto</span><b>{grp(produzioneKwh || 0)} kWh</b></div>
           <div className="ppa-row"><span>Consumo F1 totale in bolletta</span><b>{grp(f1BollettaKwh || 0)} kWh</b></div>
           <div className="ppa-row"><span>F1 vendibile = somma mensile di MIN(produzione, F1)</span><b>{grp(f1Kwh)} kWh</b></div>
@@ -313,7 +312,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
                   <div className="ppa-row"><span>Spesa annua durante il PPA<small>bolletta residua + energia F1 acquistata da noi · su {durTxt} anni: {eur(r.spesaDuranteTotale)}</small></span><b>{eur(r.spesaDuranteAnnua)}</b></div>
                   <div className="ppa-row hl green"><span>Risparmio annuo in bolletta<small>spesa attuale − spesa col PPA</small></span><b>{eur(r.risparmioAnnuoCliente)}<small className="pct">{grp(r.risparmioBollettaPct, 1)} % della bolletta</small></b></div>
                   {r.spesaDopoAnnua != null && (
-                    <div className="ppa-row"><span>Spesa annua dopo la scadenza del PPA<small>impianto di proprietà del cliente (bolletta residua della Sezione D) · {grp(r.risparmioDopoPct, 1)} % in meno di oggi</small></span><b>{eur(r.spesaDopoAnnua)}</b></div>
+                    <div className="ppa-row"><span>Spesa annua dopo la scadenza del PPA<small>impianto di proprietà del cliente (bolletta residua del noleggio) · {grp(r.risparmioDopoPct, 1)} % in meno di oggi</small></span><b>{eur(r.spesaDopoAnnua)}</b></div>
                   )}
                 </>
               ) : (

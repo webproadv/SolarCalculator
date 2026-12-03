@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import Link from "next/link";
-import BrandSun from "./BrandSun";
-import { UserButton } from "@clerk/nextjs";
+import Shell from "./Shell";
 import SatellitePreviewMap from "./SatellitePreviewMap";
 import OrientamentoDial from "./OrientamentoDial";
 import RoofPlanner from "./RoofPlanner";
@@ -323,7 +321,47 @@ function downloadAlaskaCsv(data) {
   URL.revokeObjectURL(url);
 }
 
-const STEPS = ["Azienda", "Consumi", "Risultati"];
+// Fasi del percorso, nell'ordine del menu a sinistra.
+const GRUPPI_FASI = [
+  {
+    titolo: "Dati cliente",
+    fasi: [
+      { id: "azienda", label: "Azienda", sub: "Partita IVA, anagrafica e posizione del sito" },
+      { id: "sito", label: "Sito e produzione", sub: "Inquadratura del tetto, pannelli e produzione PVGIS" },
+      { id: "consumi", label: "Consumi e spesa", sub: "Bolletta o consumi mensili, spesa e contatti" },
+    ],
+  },
+  {
+    titolo: "Progetto",
+    fasi: [
+      { id: "producibilita", label: "Producibilità", sub: "Quanto produce l'impianto in questo sito" },
+      { id: "dimensionamento", label: "Dimensionamento", sub: "Impianto, accumulo e prezzo (modificabili)" },
+      { id: "tetto", label: "Posa sul tetto", sub: "Disposizione dei moduli in pianta e in 3D" },
+      { id: "vantaggi", label: "Vantaggi economici", sub: "Autoconsumo, benefici e andamento mensile" },
+    ],
+  },
+  {
+    titolo: "Soluzioni",
+    fasi: [
+      { id: "noleggio", label: "Noleggio operativo", sub: "Rata, deduzione e flusso di cassa" },
+      { id: "ppa", label: "PPA", sub: "Vendita dell'energia a tariffa fissa" },
+    ],
+  },
+  { titolo: "Chiusura", fasi: [{ id: "riepilogo", label: "Riepilogo e documenti", sub: "Sintesi, PDF e salvataggio" }] },
+];
+const FASI = GRUPPI_FASI.flatMap((g) => g.fasi);
+const FASI_DATI = ["azienda", "sito", "consumi"];
+
+// "Impronta" dei dati da cui dipende il preventivo: se cambia dopo il
+// calcolo, i risultati mostrati non sono più aggiornati.
+function firmaDati({ company, inclinazione, orientamento, perdite, monthly, spesa, giorni }) {
+  const c = company || {};
+  return JSON.stringify([
+    [c.piva, c.ragioneSociale, c.indirizzo, c.cap, c.comune, c.provincia].map((v) => String(v ?? "")),
+    [c.lat, c.lng, inclinazione, orientamento, perdite, spesa, giorni].map(Number),
+    (monthly || []).map((m) => [Number(m.f1) || 0, Number(m.f2) || 0, Number(m.f3) || 0]),
+  ]);
+}
 
 const MESI = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
 const MESI_BREVI = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"];
@@ -418,7 +456,12 @@ function monthlyConsumoFromQuote({ quoteInput, monthly, ocrMonthlyKwh }) {
 }
 
 export default function Page() {
-  const [step, setStep] = useState(0);
+  const [fase, setFase] = useState("azienda");
+  // La mappa della fase "Sito" si crea alla prima visita e poi resta montata,
+  // così tornando indietro non si perde l'inquadratura scelta.
+  const [sitoVisitato, setSitoVisitato] = useState(false);
+  // Fotografia dei dati usati per il preventivo mostrato nei risultati.
+  const [risultato, setRisultato] = useState(null);
 
   // Step 1 — azienda
   const [piva, setPiva] = useState("");
@@ -594,7 +637,29 @@ export default function Page() {
         numeroRateNoleggio: saved.numeroRateNoleggio,
         posa: saved.posa,
       });
-      setStep(2);
+      const ip = saved.quote?.input || {};
+      if (Number.isFinite(ip.spesaAnnua)) setSpesaAnnua(String(ip.spesaAnnua));
+      if (Number.isFinite(ip.giorniLavorativi)) setGiorniLavorativi(ip.giorniLavorativi);
+      const monthlySalvato = saved.monthly || MESI.map(() => ({ f1: "", f2: "", f3: "" }));
+      if (saved.quote && saved.company) {
+        setRisultato({
+          versione: Date.now(),
+          company: saved.company,
+          monthly: monthlySalvato,
+          bollettaMode: saved.bollettaMode || "foto",
+          ocrMonthlyKwh: saved.ocrMonthlyKwh || null,
+          firma: firmaDati({
+            company: saved.company,
+            inclinazione: ip.inclinazioneGradi ?? 25,
+            orientamento: ip.orientamentoGradi ?? 0,
+            perdite: ip.pvgisIpotesi?.perditePct ?? 12,
+            monthly: monthlySalvato,
+            spesa: ip.spesaAnnua,
+            giorni: ip.giorniLavorativi ?? 5,
+          }),
+        });
+        setFase("riepilogo");
+      }
     } catch (err) {
       setQuoteError(err.message);
     } finally {
@@ -610,6 +675,14 @@ export default function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function scartaSeAltraAzienda(nuovaPiva) {
+    if (!risultato || String(risultato.company?.piva || "") === String(nuovaPiva || "")) return;
+    setRisultato(null);
+    setQuote(null);
+    setRoofImages(null);
+    setProgettoCaricato(null);
+  }
+
   async function cercaAzienda(e) {
     e.preventDefault();
     setCompanyError("");
@@ -622,6 +695,7 @@ export default function Page() {
       });
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error(data?.error || `Errore nella ricerca azienda (HTTP ${r.status}).`);
+      scartaSeAltraAzienda(data.piva || piva);
       setCompany(data);
       // Nuova azienda: riparte da un'inquadratura satellitare pulita invece
       // di tenere quella (eventuale) dell'azienda cercata in precedenza.
@@ -638,6 +712,7 @@ export default function Page() {
   // compilare a mano (utile quando nessuna fonte trova la Partita IVA).
   function inserimentoManuale() {
     setCompanyError("");
+    scartaSeAltraAzienda(piva.trim());
     setCompany({
       demo: false,
       piva: piva.trim(),
@@ -949,7 +1024,15 @@ export default function Page() {
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "Errore nel calcolo del preventivo.");
       setQuote(data);
-      setStep(2);
+      setRisultato({
+        versione: Date.now(),
+        company: { ...company },
+        monthly: monthly.map((m) => ({ ...m })),
+        bollettaMode,
+        ocrMonthlyKwh,
+        firma: firmaCorrente,
+      });
+      setFase("producibilita");
       // Non blocca il passaggio alla dashboard: le foto arrivano appena pronte.
       fetchRoofImagesAuto(data, company, satView);
     } catch (err) {
@@ -983,27 +1066,139 @@ export default function Page() {
   const editingBloccato = bollettaMode === "foto" && fotoConfermato;
   const puoProseguireOltreBolletta = bollettaMode === "manuale" || fotoConfermato;
 
-  return (
-    <>
-      <div className="topnav screen-only">
-        <div className="topnav-inner">
-          <a className="brandmark brandmark-link" href="/" title="Torna alla home">
-            <BrandSun />
-            <div>
-              <b>Dott. Maurizio Galli</b>
-              <small>Business Energy Advisor · Preventivo FV</small>
-            </div>
-          </a>
-          <div className="topnav-actions">
-            <Link href="/progetti" className="btn btn-ghost" title="I miei progetti">
-              <span aria-hidden="true">📂</span> <span className="hide-sm">I miei progetti</span>
-            </Link>
-            <UserButton afterSignOutUrl="/sign-in" />
-          </div>
-        </div>
-      </div>
+  const firmaCorrente = firmaDati({
+    company,
+    inclinazione: inclinazionePannelli,
+    orientamento: orientamentoPannelli,
+    perdite: perditeSistema,
+    monthly,
+    spesa: spesaAnnua,
+    giorni: giorniLavorativi,
+  });
+  const haRisultati = !!quote && !!risultato;
+  const datiCambiati = haRisultati && risultato.firma !== firmaCorrente;
+  const indiceFase = FASI.findIndex((f) => f.id === fase);
+  const faseCorrente = FASI[indiceFase];
 
-      {progettoCaricamento ? (
+  function faseBloccata(id) {
+    if (id === "azienda") return false;
+    if (id === "sito") return !company;
+    if (id === "consumi") return !aziendaCompleta && !haRisultati;
+    return !haRisultati;
+  }
+  const faseFatta = {
+    azienda: !!company && !!String(company.ragioneSociale || "").trim() && !!coordValide,
+    sito: aziendaCompleta || haRisultati,
+    consumi: haRisultati && !datiCambiati,
+  };
+  const gruppiMenu = GRUPPI_FASI.map((g) => ({
+    titolo: g.titolo,
+    fasi: g.fasi.map((f) => ({
+      ...f,
+      bloccata: faseBloccata(f.id),
+      fatta: FASI_DATI.includes(f.id) ? faseFatta[f.id] : haRisultati && FASI.indexOf(f) < indiceFase,
+    })),
+  }));
+
+  function vaiA(id) {
+    if (id === "sito") setSitoVisitato(true);
+    setFase(id);
+    window.scrollTo({ top: 0 });
+  }
+
+  // La mappa e le viste 3D si ridimensionano quando la fase torna visibile.
+  useEffect(() => {
+    const t = setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+    return () => clearTimeout(t);
+  }, [fase]);
+
+  // ---- Barra in basso ----
+  const indietro = indiceFase > 0 && (
+    <button type="button" className="btn btn-ghost" onClick={() => vaiA(FASI[indiceFase - 1].id)}>
+      ← Indietro
+    </button>
+  );
+  let avanti = null;
+  if (fase === "azienda") {
+    avanti = (
+      <button
+        type="button"
+        className="btn btn-primary"
+        disabled={!faseFatta.azienda}
+        title={faseFatta.azienda ? undefined : "Servono ragione sociale e coordinate valide"}
+        onClick={() => vaiA("sito")}
+      >
+        Avanti →
+      </button>
+    );
+  } else if (fase === "sito") {
+    avanti = (
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={() => vaiA("consumi")}
+        disabled={!aziendaCompleta && !(haRisultati && !datiCambiati)}
+        title={aziendaCompleta ? undefined : "Serve un'anteprima PVGIS aggiornata"}
+      >
+        {aziendaCompleta || !haRisultati ? "Conferma produzione →" : "Avanti →"}
+      </button>
+    );
+  } else if (fase === "consumi") {
+    if (haRisultati && !datiCambiati) {
+      avanti = (
+        <button type="button" className="btn btn-primary" onClick={() => vaiA("producibilita")}>
+          Avanti →
+        </button>
+      );
+    } else if (!puoProseguireOltreBolletta) {
+      avanti = (
+        <button type="button" className="btn btn-primary" disabled={!(monthlyTotalsCalc.total > 0 && spesaValida)} onClick={() => setFotoConfermato(true)}>
+          ✓ Conferma dati bolletta
+        </button>
+      );
+    } else {
+      avanti = (
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={quoteLoading || !consumoValido || !spesaValida || !aziendaCompleta}
+          title={aziendaCompleta ? undefined : "Torna a “Sito e produzione” e calcola l'anteprima PVGIS"}
+          onClick={generaPreventivo}
+        >
+          {quoteLoading && <span className="spinner" />}
+          {haRisultati ? "Rigenera preventivo →" : "Genera preventivo →"}
+        </button>
+      );
+    }
+  } else if (indiceFase < FASI.length - 1) {
+    avanti = (
+      <button type="button" className="btn btn-primary" onClick={() => vaiA(FASI[indiceFase + 1].id)}>
+        Avanti: {FASI[indiceFase + 1].label} →
+      </button>
+    );
+  }
+  const barra = !progettoCaricamento && (
+    <>
+      <div className="app-foot-side">{indietro}</div>
+      <span className="app-foot-count">
+        Fase {indiceFase + 1} di {FASI.length}
+      </span>
+      <div className="app-foot-side end">{avanti}</div>
+    </>
+  );
+
+  return (
+    <Shell
+      gruppi={gruppiMenu}
+      attiva={fase}
+      onSelect={vaiA}
+      titolo={faseCorrente.label}
+      sottotitolo={faseCorrente.sub}
+      azienda={company?.ragioneSociale}
+      pagina={company ? undefined : "nuovo"}
+      footer={barra}
+    >
+      {progettoCaricamento && (
         <div className="wizard">
           <div className="card">
             <p className="hint">
@@ -1012,19 +1207,22 @@ export default function Page() {
             </p>
           </div>
         </div>
-      ) : step < 2 ? (
-        <div className="wizard">
-          <ol className="stepper" aria-label="Avanzamento">
-            {STEPS.map((s, i) => (
-              <li key={s} className={`stepper-item ${i === step ? "active" : i < step ? "done" : ""}`} aria-current={i === step ? "step" : undefined}>
-                <span className="stepper-num">{i < step ? "✓" : i + 1}</span>
-                <span className="stepper-label">{s}</span>
-              </li>
-            ))}
-          </ol>
+      )}
 
-          {step === 0 && (
-            <div className="card">
+      {datiCambiati && !progettoCaricamento && (
+        <div className="stale-banner screen-only">
+          Hai modificato i dati dopo il calcolo: i risultati non sono aggiornati.
+          {fase !== "consumi" && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => vaiA("consumi")}>
+              Vai a rigenerare
+            </button>
+          )}
+        </div>
+      )}
+
+      {!progettoCaricamento && (
+        <div className="wizard" hidden={!FASI_DATI.includes(fase)}>
+          <div className="card" hidden={fase !== "azienda"}>
               <h3>Dati azienda</h3>
               <p className="card-note">Inserisci la Partita IVA: recuperiamo automaticamente ragione sociale e indirizzo (puoi correggerli).</p>
               <form onSubmit={cercaAzienda}>
@@ -1117,7 +1315,13 @@ export default function Page() {
                   )}
                   <p className="hint">La sede legale non sempre coincide con il capannone su cui installare i pannelli: correggi indirizzo e coordinate se necessario.</p>
 
-                  <div className="field" style={{ marginTop: 8 }}>
+                </div>
+              )}
+            </div>
+
+          {sitoVisitato && company && (
+            <div className="card" hidden={fase !== "sito"}>
+                  <div className="field">
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
                       <label style={{ marginBottom: 0 }}>Anteprima foto satellitare</label>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={ricentraSatPreview}>
@@ -1249,19 +1453,10 @@ export default function Page() {
                     )}
                   </div>
 
-                  <div className="btn-row">
-                    <span />
-                    <button className="btn btn-primary" onClick={() => setStep(1)} disabled={!aziendaCompleta} title={aziendaCompleta ? undefined : "Servono ragione sociale, coordinate valide e un'anteprima PVGIS aggiornata"}>
-                      Conferma produzione e continua →
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
-          {step === 1 && (
-            <div className="card">
+          <div className="card" hidden={fase !== "consumi"}>
               <h3>Consumi e spesa energetica</h3>
               <p className="card-note">
                 Carica una foto della bolletta oppure inserisci i consumi mensili: consumo annuo totale e ripartizione F1/F2/F3 vengono calcolati automaticamente. Indica anche la spesa energetica annua, la produzione annua del tuo riferimento FV e i giorni lavorativi settimanali dell&apos;azienda.
@@ -1491,23 +1686,11 @@ export default function Page() {
                 </div>
               </div>
 
-              {bollettaMode === "foto" && (
-                <div className="btn-row" style={{ marginTop: 14 }}>
-                  <span />
-                  {fotoConfermato ? (
-                    <button type="button" className="btn btn-ghost" onClick={() => setFotoConfermato(false)}>
-                      ✏️ Modifica dati
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={!(monthlyTotalsCalc.total > 0 && spesaValida)}
-                      onClick={() => setFotoConfermato(true)}
-                    >
-                      ✓ Conferma dati bolletta
-                    </button>
-                  )}
+              {bollettaMode === "foto" && fotoConfermato && (
+                <div style={{ marginTop: 14 }}>
+                  <button type="button" className="btn btn-ghost" onClick={() => setFotoConfermato(false)}>
+                    ✏️ Modifica dati
+                  </button>
                 </div>
               )}
 
@@ -1526,48 +1709,32 @@ export default function Page() {
                   </div>
 
                   {quoteError && <div className="error-box" style={{ marginTop: 16 }}>{quoteError}</div>}
-                  <div className="btn-row">
-                    <button className="btn btn-ghost" onClick={() => setStep(0)}>← Indietro</button>
-                    <button
-                      className="btn btn-primary"
-                      disabled={quoteLoading || !consumoValido || !spesaValida}
-                      onClick={generaPreventivo}
-                    >
-                      {quoteLoading && <span className="spinner" />}
-                      Genera preventivo →
-                    </button>
-                  </div>
                 </>
               ) : (
-                <>
-                  <div className="info-box" style={{ marginTop: 18 }}>
-                    Verifica e conferma la tabella dei dati bolletta qui sopra per continuare.
-                  </div>
-                  <div className="btn-row">
-                    <button className="btn btn-ghost" onClick={() => setStep(0)}>← Indietro</button>
-                    <span />
-                  </div>
-                </>
+                <div className="info-box" style={{ marginTop: 18 }}>
+                  Verifica la tabella dei dati bolletta qui sopra, poi premi “Conferma dati bolletta” in basso.
+                </div>
               )}
             </div>
-          )}
         </div>
-      ) : (
+      )}
+
+      {!progettoCaricamento && haRisultati && (
+        <div className="risultati-host" hidden={FASI_DATI.includes(fase)}>
         <Dashboard
-          company={company}
+          key={risultato.versione}
+          fase={fase}
+          onFase={vaiA}
+          onProgettoSalvato={(id) => setProgettoCaricato((prev) => ({ ...(prev || {}), id }))}
+          company={risultato.company}
           quote={quote}
-          onModifica={(savedId) => {
-            // torna ai dati inseriti mantenendoli; se il progetto è già salvato
-            // ne conserva l'id, così "Aggiorna" non crea un duplicato.
-            if (savedId) setProgettoCaricato((prev) => ({ ...(prev || {}), id: savedId }));
-            setStep(0);
-          }}
+          onModifica={() => vaiA("azienda")}
           roofImages={roofImages}
           roofImagesLoading={roofImagesLoading}
           roofImagesError={roofImagesError}
-          monthly={monthly}
-          bollettaMode={bollettaMode}
-          ocrMonthlyKwh={ocrMonthlyKwh}
+          monthly={risultato.monthly}
+          bollettaMode={risultato.bollettaMode}
+          ocrMonthlyKwh={risultato.ocrMonthlyKwh}
           potenzaDisponibile={potenzaDisponibile}
           fornitore={fornitore}
           referente={referente}
@@ -1585,12 +1752,16 @@ export default function Page() {
           initialNumeroRateNoleggio={progettoCaricato?.numeroRateNoleggio}
           initialPosa={progettoCaricato?.posa}
         />
+        </div>
       )}
-    </>
+    </Shell>
   );
 }
 
 function Dashboard({
+  fase,
+  onFase,
+  onProgettoSalvato,
   company,
   quote,
   onModifica,
@@ -1637,7 +1808,12 @@ function Dashboard({
 
   // Sezione F (PPA): visibile solo quando l'utente preme il bottone "PPA" in
   // fondo alla dashboard.
-  const [ppaOpen, setPpaOpen] = useState(false);
+  const ppaOpen = fase === "ppa";
+  // La simulazione di posa (mappa + 3D) si crea alla prima visita.
+  const [tettoVisitato, setTettoVisitato] = useState(fase === "tetto");
+  useEffect(() => {
+    if (fase === "tetto") setTettoVisitato(true);
+  }, [fase]);
   // Dati inseriti nella Sezione F (sollevati qui perché servono anche al
   // PDF "PPA" nella barra dei bottoni).
   const [ppaIn, setPpaIn] = useState({
@@ -1809,6 +1985,11 @@ function Dashboard({
   const [posa, setPosa] = useState(initialPosa || null);
   const [savedProjectId, setSavedProjectId] = useState(progettoId || null);
   const [saveState, setSaveState] = useState({ status: "idle", message: "" });
+  // La pagina ricorda l'id: rigenerando il preventivo "Aggiorna" non crea duplicati.
+  useEffect(() => {
+    if (savedProjectId) onProgettoSalvato(savedProjectId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedProjectId]);
 
   function buildProjectPayload() {
     return {
@@ -1963,8 +2144,8 @@ function Dashboard({
   function handleStampaPpa() {
     setPpaPdfError("");
     if (!ppaPronto) {
-      setPpaOpen(true);
-      setPpaPdfError("Inserisci il costo effettivo dell'impianto nella Sezione F (PPA) prima di creare il PDF.");
+      onFase("ppa");
+      setPpaPdfError("Inserisci il costo effettivo dell'impianto nella fase PPA prima di creare il PDF.");
       setTimeout(() => document.getElementById("f")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
       return;
     }
@@ -2039,60 +2220,37 @@ function Dashboard({
     <div className="wrap">
     <div className="screen-only">
       {(quote.demo || company?.demo) && (
-        <div className="demo-banner" style={{ margin: "0 -24px 24px" }}>
+        <div className="demo-banner">
           DATI DI ESEMPIO — alcune sorgenti non sono configurate su questa istanza (vedi README)
         </div>
       )}
 
       {quote.roofDataUnavailable && (
-        <div className="demo-banner" style={{ margin: "0 -24px 24px" }}>
+        <div className="demo-banner">
           ⚠️ Google non dispone di un rilievo satellitare dettagliato per questo indirizzo: il dimensionamento qui sotto è basato solo sui consumi dichiarati (nessun vincolo di superficie tetto). Foto satellitare e superficie massima non disponibili — puoi comunque procedere e modificare a mano i campi proposti.
         </div>
       )}
 
-      <div className="save-bar">
+      <div className="fase-toolbar">
+        <div className="chips">
+          <span className="chip"><small>Impianto</small><b>{kwp} kWp</b></span>
+          <span className="chip"><small>Produzione</small><b>{(produzioneAnnuaTotaleKwh / 1000).toFixed(1)} MWh</b></span>
+          <span className="chip"><small>Autoconsumo</small><b>{autoconsumoPct}%</b></span>
+          <span className="chip"><small>Beneficio annuo</small><b>€ {econ.beneficioTotale.toLocaleString("it-IT")}</b></span>
+          <span className="chip"><small>Rientro</small><b>{payback ?? "—"} anni</b></span>
+        </div>
         <button
-          className="btn btn-primary"
+          type="button"
+          className="btn btn-ghost btn-sm"
           onClick={salvaProgetto}
           disabled={saveState.status === "loading"}
-          title={savedProjectId ? "Aggiorna il progetto già salvato" : "Salva il progetto (non ancora salvato)"}
+          title={savedProjectId ? "Aggiorna il progetto già salvato" : "Salva il progetto"}
         >
           {saveState.status === "loading" && <span className="spinner" />}
-          💾 Aggiorna
+          💾 {savedProjectId ? "Aggiorna" : "Salva"}
         </button>
-        <button
-          className="btn btn-ghost"
-          onClick={salvaComeNuovaRevisione}
-          disabled={saveState.status === "loading"}
-          title="Salva come nuovo progetto/revisione, senza sovrascrivere quello attuale"
-        >
-          🆕 Salva Nuovo
-        </button>
-        <button className="btn btn-ghost" onClick={handleStampa}>🖨️ Stampa Analisi</button>
-        <button className="btn btn-ghost" onClick={() => eseguiAzioneNoleggio("pdf")} disabled={pdfNoleggioLoading}>
-          {pdfNoleggioLoading && <span className="spinner" />}
-          📄 Noleggio
-        </button>
-        <button className="btn btn-ghost" onClick={() => eseguiAzioneNoleggio("pdf-acquisto")} disabled={pdfAcquistoLoading}>
-          {pdfAcquistoLoading && <span className="spinner" />}
-          📄 Acquisto
-        </button>
-        <button className="btn btn-ghost" onClick={handleStampaPpa} title="PDF Proposta PPA: vantaggi per il cliente e per noi">
-          📄 PPA
-        </button>
-        {String(company.piva || "").replace(/\D/g, "").length === 11 && (
-          <a
-            className="btn btn-ghost"
-            style={{ textDecoration: "none" }}
-            href={linkBandi(company.piva)}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Apre l'app Bandi Fotovoltaico con la partita IVA del cliente già inserita"
-          >
-            🏛️ Bandi
-          </a>
-        )}
-        <button className="btn btn-ghost" onClick={() => onModifica(savedProjectId)} title="Torna ai dati inseriti per modificarli">✏️ Modifica</button>
+      </div>
+      <div className="fase-messaggi" aria-live="polite">
         {saveState.status === "done" && <span className="save-feedback good">{saveState.message}</span>}
         {saveState.status === "error" && <span className="save-feedback error">{saveState.message}</span>}
         {noleggioError && <span className="save-feedback error">{noleggioError}</span>}
@@ -2129,15 +2287,7 @@ function Dashboard({
         </div>
       )}
 
-      <nav className="section-nav screen-only" aria-label="Sezioni del preventivo">
-        <a href="#a"><b>A</b> Producibilità</a>
-        <a href="#b"><b>B</b> Dimensionamento</a>
-        <a href="#c"><b>C</b> Andamento mensile</a>
-        <a href="#d"><b>D</b> Noleggio</a>
-        <a href="#e"><b>E</b> Dati di partenza</a>
-        {ppaOpen && <a href="#f"><b>F</b> PPA</a>}
-      </nav>
-
+      <div className="fase" hidden={fase !== "riepilogo"}>
       <div className="header">
         <div className="company-card">
           <div className="company-main">
@@ -2181,8 +2331,24 @@ function Dashboard({
         </div>
       </div>
 
-      <section className="block" id="a">
-        <div className="block-head"><span className="block-tag">A</span><h2>Producibilità fotovoltaica</h2></div>
+      <div className="card azioni">
+        <h3>Documenti e azioni</h3>
+        <div className="azioni-lista">
+          <Azione tono="rosso" icona="🖨️" titolo="Stampa Analisi" testo="Analisi energetica completa in PDF" onClick={handleStampa} />
+          <Azione tono="viola" icona="📄" titolo="PDF Noleggio" testo="Proposta di noleggio operativo" onClick={() => eseguiAzioneNoleggio("pdf")} attesa={pdfNoleggioLoading} />
+          <Azione tono="blu" icona="📄" titolo="PDF Acquisto" testo="Proposta di acquisto diretto" onClick={() => eseguiAzioneNoleggio("pdf-acquisto")} attesa={pdfAcquistoLoading} />
+          <Azione tono="teal" icona="📄" titolo="PDF PPA" testo="Vantaggi per il cliente e per noi" onClick={handleStampaPpa} />
+          {String(company.piva || "").replace(/\D/g, "").length === 11 && (
+            <Azione tono="ambra" icona="🏛️" titolo="Bandi" testo="Apre Bandi Fotovoltaico con la partita IVA del cliente" href={linkBandi(company.piva)} />
+          )}
+          <Azione tono="verde" icona="💾" titolo={savedProjectId ? "Aggiorna progetto" : "Salva progetto"} testo="Salva nell'archivio condiviso" onClick={salvaProgetto} attesa={saveState.status === "loading"} />
+          <Azione tono="grigio" icona="🆕" titolo="Salva come nuova revisione" testo="Senza sovrascrivere il progetto attuale" onClick={salvaComeNuovaRevisione} attesa={saveState.status === "loading"} />
+          <Azione tono="grigio" icona="✏️" titolo="Modifica i dati" testo="Torna ai dati del cliente" onClick={onModifica} />
+        </div>
+      </div>
+      </div>
+
+      <section className="block" id="a" hidden={fase !== "producibilita"}>
         <div className="grid-2">
           <div className="card">
             <h3>Produzione mensile stimata impianto</h3>
@@ -2249,8 +2415,7 @@ function Dashboard({
         </div>
       </section>
 
-      <section className="block" id="b">
-        <div className="block-head"><span className="block-tag">B</span><h2>Dimensionamento impianto</h2></div>
+      <section className="block" id="b" hidden={fase !== "dimensionamento"}>
 
         <div className="card">
           <h3>Riepilogo consumi</h3>
@@ -2341,12 +2506,15 @@ function Dashboard({
           </div>
         </div>
 
-        <div className="card" style={{ marginTop: 16 }}>
+      </section>
+
+      <section className="block" id="posa" hidden={fase !== "tetto"}>
+        <div className="card">
           <h3>Simulazione posa pannelli sul tetto</h3>
           <div className="card-note">
             Disegna sulla mappa le aree del tetto adatte all&apos;installazione: l&apos;app dispone i moduli (di default Trina Vertex S+ da 505 Wp, 1961 × 1134 mm; potenza e misure sono modificabili), li conta e genera una vista 3D da inserire nel PDF. Simulazione indicativa, da verificare in sopralluogo.
           </div>
-          {Number.isFinite(centroPosa.lat) && Number.isFinite(centroPosa.lng) ? (
+          {!tettoVisitato ? null : Number.isFinite(centroPosa.lat) && Number.isFinite(centroPosa.lng) ? (
             <RoofPlanner
               centro={centroPosa}
               pannelliRichiesti={pannelliStimati}
@@ -2363,8 +2531,7 @@ function Dashboard({
         </div>
       </section>
 
-      <section className="block" id="c">
-        <div className="block-head"><span className="block-tag">C</span><h2>Vantaggi e bilancio economico</h2></div>
+      <section className="block" id="c" hidden={fase !== "vantaggi"}>
         <div className="grid-2">
           <div className="card">
             <h3>Autoconsumo vs. immesso in rete</h3>
@@ -2410,10 +2577,10 @@ function Dashboard({
           <h3>Consumi (diurno/notturno) e produzione impianto — mese per mese</h3>
           <div className="card-note">
             {hasMonthlyDettaglio
-              ? "Consumi dalla tabella mensile F1/F2/F3 inserita nello step Consumi (compilata a mano, oppure precompilata dai dati della bolletta e confermata — stessi totali della card “Riepilogo consumi” nella Sezione B); produzione mensile calcolata con PVGIS e riscalata sull'impianto proposto."
+              ? "Consumi dalla tabella mensile F1/F2/F3 inserita nello step Consumi (compilata a mano, oppure precompilata dai dati della bolletta e confermata — stessi totali della card “Riepilogo consumi” nella fase Dimensionamento); produzione mensile calcolata con PVGIS e riscalata sull'impianto proposto."
               : ocrMonthlyKwh
-              ? "Andamento mensile letto dalla bolletta caricata, riproporzionato sul consumo annuo confermato nel preventivo (card “Riepilogo consumi” nella Sezione B); produzione mensile calcolata con PVGIS e riscalata sull'impianto proposto."
-              : "Consumo diurno/notturno annuo confermato nel preventivo (card “Riepilogo consumi” nella Sezione B), distribuito sui 12 mesi secondo una stagionalità tipica — nessun andamento mensile disponibile dalla bolletta; produzione mensile calcolata con PVGIS e riscalata sull'impianto proposto."}
+              ? "Andamento mensile letto dalla bolletta caricata, riproporzionato sul consumo annuo confermato nel preventivo (card “Riepilogo consumi” nella fase Dimensionamento); produzione mensile calcolata con PVGIS e riscalata sull'impianto proposto."
+              : "Consumo diurno/notturno annuo confermato nel preventivo (card “Riepilogo consumi” nella fase Dimensionamento), distribuito sui 12 mesi secondo una stagionalità tipica — nessun andamento mensile disponibile dalla bolletta; produzione mensile calcolata con PVGIS e riscalata sull'impianto proposto."}
           </div>
           <ComboChart diurno={monthlyDiurno} notturno={monthlyNotturno} produzione={monthlyProduction} />
 
@@ -2467,15 +2634,14 @@ function Dashboard({
         </div>
       </section>
 
-      <section className="block block--noleggio" id="d">
-        <div className="block-head"><span className="block-tag">D</span><h2>Soluzione economica — Noleggio operativo</h2></div>
+      <section className="block block--noleggio" id="d" hidden={fase !== "noleggio"}>
         <div className="block-desc">
-          Alternativa all&apos;acquisto diretto: l&apos;impianto viene noleggiato invece che acquistato. La rata dipende dal numero di rate scelto e dal costo impianto proposto in Sezione C.
+          Alternativa all&apos;acquisto diretto: l&apos;impianto viene noleggiato invece che acquistato. La rata dipende dal numero di rate scelto e dal costo impianto proposto nella fase Dimensionamento.
         </div>
 
         <div className="card">
           <h3>Numero rate</h3>
-          <div className="card-note">Determina il tasso applicato al costo impianto (€ {costoImpianto.toLocaleString("it-IT")}, da Sezione C)</div>
+          <div className="card-note">Determina il tasso applicato al costo impianto (€ {costoImpianto.toLocaleString("it-IT")}, dalla fase Dimensionamento)</div>
           <div className="rate-tabs">
             {RATE_NOLEGGIO_OPTIONS.map((n) => (
               <button
@@ -2510,7 +2676,7 @@ function Dashboard({
           <span className="v">€ {noleggio.beneficioTotaleConNoleggio.toLocaleString("it-IT")}</span>
         </div>
         <div className="hint" style={{ marginTop: 8 }}>
-          Beneficio impianto (€ {econ.beneficioTotale.toLocaleString("it-IT")}, da Sezione C) + deduzione annua da noleggio (€ {noleggio.deduzioneAnnua.toLocaleString("it-IT")}).
+          Beneficio impianto (€ {econ.beneficioTotale.toLocaleString("it-IT")}, dalla fase Vantaggi economici) + deduzione annua da noleggio (€ {noleggio.deduzioneAnnua.toLocaleString("it-IT")}).
         </div>
 
         <div className="cashflow-wrap">
@@ -2548,8 +2714,8 @@ function Dashboard({
         </div>
       </section>
 
-      <section className="block" id="e">
-        <div className="block-head"><span className="block-tag">E</span><h2>Dati di partenza</h2></div>
+      <section className="block" id="e" hidden={fase !== "riepilogo"}>
+        <h2 className="sub-title">Dati di partenza</h2>
         <div className="grid-2">
           <div className="card">
             <h3>Ripartizione consumi per fascia oraria</h3>
@@ -2581,22 +2747,6 @@ function Dashboard({
         </div>
       </section>
 
-      <div className="ppa-bar">
-        <button
-          type="button"
-          className="ppa-btn"
-          aria-expanded={ppaOpen}
-          aria-controls="f"
-          onClick={() => {
-            const apri = !ppaOpen;
-            setPpaOpen(apri);
-            if (apri) setTimeout(() => document.getElementById("f")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-          }}
-        >
-          <span>PPA</span><span className="chev">▾</span>
-        </button>
-      </div>
-
       {ppaOpen && (
         <PpaSection
           inp={ppaIn}
@@ -2611,7 +2761,7 @@ function Dashboard({
         />
       )}
 
-      <div className="footnote">
+      <div className="footnote" hidden={fase !== "riepilogo"}>
         <strong>Nota metodologica:</strong> la produzione dell&apos;impianto è calcolata con PVGIS (Commissione Europea, JRC) sulla posizione del tetto confermata, con esposizione {String(quote.input.pvgisIpotesi?.orientamento || "Sud (0°)")}, inclinazione {quote.input.pvgisIpotesi?.inclinazioneGradi ?? 25}°, pannelli monocristallini 2025 su tetto (Free standing) e perdite di sistema del {quote.input.pvgisIpotesi?.perditePct ?? 12}%, come media degli anni 2014-2024, mese per mese e riscalata sulla taglia di impianto proposta. Il fabbisogno diurno/notturno è calcolato dalla ripartizione F1/F2/F3 e dai giorni lavorativi dichiarati. La percentuale di autoconsumo è calcolata con una simulazione mese per mese (autoconsumo mensile = consumo diurno coperto dalla produzione + quota di surplus spostata di notte dall'accumulo, limitata al consumo notturno del mese; immissione = produzione − autoconsumo; somma sui 12 mesi), non una stima forfettaria. Tutti i valori economici sono IVA esclusa. La tariffa CER
         ({quote.input.tariffaCER} €/kWh) è applicata per semplicità all&apos;intera energia immessa — nella realtà
         si applica solo alla quota effettivamente condivisa entro la comunità energetica. Questo è un MVP dimostrativo: i risultati sono indicativi, non un
@@ -2656,6 +2806,23 @@ function Dashboard({
         mensile={ppaMensile}
       />
     </div>
+  );
+}
+
+function Azione({ tono, icona, titolo, testo, onClick, href, attesa }) {
+  const contenuto = (
+    <>
+      <span className="azione-icona" aria-hidden="true">{attesa ? <span className="spinner" /> : icona}</span>
+      <span>
+        <b>{titolo}</b>
+        <small>{testo}</small>
+      </span>
+    </>
+  );
+  return href ? (
+    <a className={`azione azione-${tono}`} href={href} target="_blank" rel="noopener noreferrer">{contenuto}</a>
+  ) : (
+    <button type="button" className={`azione azione-${tono}`} onClick={onClick} disabled={attesa}>{contenuto}</button>
   );
 }
 
@@ -3235,7 +3402,7 @@ function PrintComboChart({ diurno, notturno, produzione, compact = false }) {
 
 // Grafico dei soli consumi mensili (diurno impilato + notturno, senza
 // produzione) per il documento di stampa: stessa logica di PrintComboChart,
-// ma senza produzione — usato nella Sezione B, a piena larghezza, dove
+// ma senza produzione — usato nella fase Dimensionamento, a piena larghezza, dove
 // interessa solo il consumo del cliente mese per mese.
 function PrintConsumptionChart({ diurno, notturno }) {
   const width = 760;

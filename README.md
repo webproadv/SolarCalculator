@@ -4,11 +4,18 @@ MVP della webapp di preventivazione fotovoltaica: partendo da Partita IVA, foto 
 
 Deriva dalla bozza di progetto discussa in chat — vedi lì per architettura completa, formule e roadmap.
 
-## Flusso applicativo (3 step)
+## Flusso applicativo
 
-1. **Azienda** — Partita IVA → ragione sociale/indirizzo/coordinate precompilati automaticamente, ma tutti i campi (ragione sociale, indirizzo, CAP, comune, provincia, lat/lng) sono modificabili a mano. Include anche un'**anteprima satellitare interattiva** (mappa Mapbox trascinabile e zoomabile): l'inquadratura scelta qui è quella che verrà usata per generare la foto satellitare della dashboard e del PDF — vedi "Foto satellitare del sito" più sotto.
-2. **Consumi e spesa** — un'unica schermata: foto della bolletta (lettura automatica di ripartizione F1/F2/F3, consumo annuo e spesa annua, dove leggibili) oppure inserimento manuale dei consumi mese per mese (il totale annuo e la ripartizione F1/F2/F3 si calcolano automaticamente dalla tabella). Nella stessa schermata si inseriscono anche: la spesa energetica annua, i **giorni lavorativi** settimanali dell'azienda (5/6/7) usati per stimare il fabbisogno diurno/notturno, la potenza disponibile in immissione e il fornitore attuale, e i contatti del cliente (**referente, cellulare, email** — facoltativi: se lasciati vuoti qui vengono richiesti al momento di generare il CSV Noleggio, mai per l'invio a Pipe). Non c'è uno step successivo che richiede di nuovo questi dati.
-3. **Risultati** — dashboard con foto satellitare (generata automaticamente), producibilità dell'impianto, profilo di consumo (F1/F2/F3 e diurno/notturno), dimensionamento impianto/accumulo (editabile), vantaggi economici e dati di partenza.
+Impaginazione con **menu delle fasi a sinistra**, contenuto a destra e barra **Indietro / Avanti** in basso (`app/Shell.jsx`, `app/shell.css`; sul telefono il menu diventa una barra scorrevole in alto).
+
+1. **Dati cliente** — Azienda · Sito e produzione (anteprima satellitare, pannelli, PVGIS) · Consumi e spesa
+2. **Progetto** — Producibilità · Dimensionamento (impianto, accumulo e prezzo modificabili) · Posa sul tetto · Vantaggi economici
+3. **Soluzioni** — Noleggio operativo · PPA
+4. **Chiusura** — Riepilogo e documenti (PDF, Bandi, salvataggio)
+
+Le fasi dei risultati si sbloccano dopo "Genera preventivo". Se si modificano i dati dopo il calcolo, un avviso chiede di rigenerare: la rigenerazione ripropone i valori suggeriti di impianto, accumulo e costo e azzera le modifiche non salvate.
+
+La descrizione dettagliata dei dati richiesti è nelle sezioni seguenti, dove "dashboard" indica le fasi dei risultati.
 
 ## Stato attuale
 

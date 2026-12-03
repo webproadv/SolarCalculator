@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import BrandSun from "../BrandSun";
-import { UserButton } from "@clerk/nextjs";
+import Shell from "../Shell";
 
 export default function ProgettiPage() {
   const [progetti, setProgetti] = useState(null);
@@ -67,31 +66,12 @@ export default function ProgettiPage() {
   }
 
   return (
-    <>
-      <div className="topnav">
-        <div className="topnav-inner">
-          <Link className="brandmark brandmark-link" href="/" title="Torna alla home">
-            <BrandSun />
-            <div>
-              <b>Dott. Maurizio Galli</b>
-              <small>Business Energy Advisor · Preventivo FV</small>
-            </div>
-          </Link>
-          <div className="topnav-actions">
-            <Link href="/" className="btn btn-ghost" title="Nuovo preventivo">
-              <span aria-hidden="true">＋</span> <span className="hide-sm">Nuovo preventivo</span>
-            </Link>
-            <UserButton afterSignOutUrl="/sign-in" />
-          </div>
-        </div>
-      </div>
-
-      <div className="wrap" style={{ paddingTop: 32 }}>
-        <h2 style={{ marginBottom: 4 }}>Progetti salvati</h2>
-        <p className="card-note" style={{ marginBottom: 20 }}>
-          Preventivi generati in precedenza da te o dai tuoi colleghi, con i valori proposti al momento del salvataggio.
-        </p>
-
+    <Shell
+      titolo="Progetti salvati"
+      sottotitolo="Preventivi generati da te o dai tuoi colleghi, con i valori proposti al momento del salvataggio."
+      pagina="progetti"
+    >
+      <div className="wrap">
         {error && <div className="error-box">{error}</div>}
         {deleteError && <div className="error-box">{deleteError}</div>}
         {pipeError && <div className="error-box">{pipeError}</div>}
@@ -163,6 +143,6 @@ export default function ProgettiPage() {
           </div>
         )}
       </div>
-    </>
+    </Shell>
   );
 }
