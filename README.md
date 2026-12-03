@@ -17,6 +17,11 @@ Le fasi dei risultati si sbloccano dopo "Genera preventivo". Se si modificano i 
 
 La descrizione dettagliata dei dati richiesti è nelle sezioni seguenti, dove "dashboard" indica le fasi dei risultati.
 
+### Fase "Acquisto diretto"
+Prezzo impianto, benefici annui, flusso di cassa e proiezione a 25 anni, con effetto fiscale a scelta
+(nessuno, ammortamento ordinario, iperammortamento 2026). Componente: `app/AcquistoSection.jsx`;
+calcoli e parametri normativi (scaglioni, massimali, coefficiente accumulo, soglia 105%): `lib/calc.js`, costante `IPER`.
+
 ## Stato attuale
 
 Questo è un **MVP funzionante in "modalità demo"**: senza le chiavi API configurate, ogni step usa dati di esempio (con banner `DATI DI ESEMPIO` in dashboard) così l'intero flusso — dal form ai risultati — è testabile end-to-end da subito. Con le chiavi configurate (vedi sotto), ogni step passa a dati reali.

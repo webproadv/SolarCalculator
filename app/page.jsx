@@ -6,6 +6,7 @@ import SatellitePreviewMap from "./SatellitePreviewMap";
 import OrientamentoDial from "./OrientamentoDial";
 import RoofPlanner from "./RoofPlanner";
 import PpaSection from "./PpaSection";
+import AcquistoSection from "./AcquistoSection";
 import PpaPrintReport from "./PpaPrintReport";
 import { calcolaPpa, configurazioneOttimale, PPA_DEFAULTS } from "../lib/ppa";
 import {
@@ -20,6 +21,7 @@ import {
   monthlyProductionFromPvgis,
   noleggioOperativo,
   flussoCassaNoleggio,
+  ACQUISTO_DEFAULTS,
 } from "../lib/calc";
 import { pdfDownloadFilename, pdfPpaFilename } from "../lib/naming";
 
@@ -343,6 +345,7 @@ const GRUPPI_FASI = [
   {
     titolo: "Soluzioni",
     fasi: [
+      { id: "acquisto", label: "Acquisto diretto", sub: "Investimento, rientro e iperammortamento" },
       { id: "noleggio", label: "Noleggio operativo", sub: "Rata, deduzione e flusso di cassa" },
       { id: "ppa", label: "PPA", sub: "Vendita dell'energia a tariffa fissa" },
     ],
@@ -635,6 +638,7 @@ export default function Page() {
         accumuloProposto: saved.accumuloProposto,
         costoImpiantoProposto: saved.costoImpiantoProposto,
         numeroRateNoleggio: saved.numeroRateNoleggio,
+        acquisto: saved.acquisto,
         posa: saved.posa,
       });
       const ip = saved.quote?.input || {};
@@ -1751,6 +1755,7 @@ export default function Page() {
           initialCostoImpiantoProposto={progettoCaricato?.costoImpiantoProposto}
           initialNumeroRateNoleggio={progettoCaricato?.numeroRateNoleggio}
           initialPosa={progettoCaricato?.posa}
+          initialAcquisto={progettoCaricato?.acquisto}
         />
         </div>
       )}
@@ -1783,6 +1788,7 @@ function Dashboard({
   initialCostoImpiantoProposto,
   initialNumeroRateNoleggio,
   initialPosa,
+  initialAcquisto,
 }) {
   const seg = quote.roof.segments;
   const segColors = ["var(--c-f1)", "var(--c-f2)", "var(--c-f3)"];
@@ -1805,6 +1811,16 @@ function Dashboard({
   const [numeroRateNoleggio, setNumeroRateNoleggio] = useState(
     RATE_NOLEGGIO_OPTIONS.includes(Number(initialNumeroRateNoleggio)) ? Number(initialNumeroRateNoleggio) : 84
   );
+
+  // Fase "Acquisto diretto": opzioni fiscali, salvate col progetto.
+  const [opzioniAcquisto, setOpzioniAcquisto] = useState({
+    fiscale: "nessuno",
+    categoria: "",
+    aliquota: String(ACQUISTO_DEFAULTS.aliquotaPct),
+    coefficiente: String(ACQUISTO_DEFAULTS.coefficienteAmmortamentoPct),
+    costoAccumulo: "",
+    ...(initialAcquisto || {}),
+  });
 
   // Sezione F (PPA): visibile solo quando l'utente preme il bottone "PPA" in
   // fondo alla dashboard.
@@ -1996,6 +2012,7 @@ function Dashboard({
       company, quote, monthly, bollettaMode, ocrMonthlyKwh, potenzaDisponibile, fornitore,
       referente, cellulare, email,
       impiantoProposto, accumuloProposto, costoImpiantoProposto, numeroRateNoleggio, roofImages, posa,
+      acquisto: opzioniAcquisto,
     };
   }
 
@@ -2633,6 +2650,40 @@ function Dashboard({
           </div>
         </div>
       </section>
+
+      <AcquistoSection
+        hidden={fase !== "acquisto"}
+        costo={costoImpiantoProposto}
+        onCosto={setCostoImpiantoProposto}
+        costoStimato={quote.sizing.investimentoSuggerito}
+        costoAccumuloStimato={batteriaKwh * DEFAULTS.costoKwhBatteria}
+        kwp={kwp}
+        batteriaKwh={batteriaKwh}
+        produzioneKwh={produzioneAnnuaTotaleKwh}
+        consumoKwh={quote.input.consumoAnnuoKwh}
+        econ={econ}
+        opzioni={opzioniAcquisto}
+        setOpzioni={setOpzioniAcquisto}
+        onPdf={() => eseguiAzioneNoleggio("pdf-acquisto")}
+        pdfLoading={pdfAcquistoLoading}
+      >
+        <CashFlowTable
+          title="Oggi, senza impianto (un anno)"
+          rows={[{ label: "Bolletta", uscita: flusso.senzaImpianto.uscita }]}
+          saldo={flusso.senzaImpianto.saldo}
+          delta={flusso.senzaImpianto.delta}
+        />
+        <CashFlowTable
+          title="Con impianto di proprietà (un anno)"
+          rows={[
+            { label: "Ricavo GSE", entrata: flusso.dopoNoleggio.ricavoGSE },
+            { label: "Ricavo CER", entrata: flusso.dopoNoleggio.ricavoCER },
+            { label: "Bolletta residua", uscita: flusso.dopoNoleggio.bollettaResidua },
+          ]}
+          saldo={flusso.dopoNoleggio.saldo}
+          delta={flusso.dopoNoleggio.delta}
+        />
+      </AcquistoSection>
 
       <section className="block block--noleggio" id="d" hidden={fase !== "noleggio"}>
         <div className="block-desc">
