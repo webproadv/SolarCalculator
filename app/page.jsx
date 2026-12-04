@@ -2527,7 +2527,7 @@ function Dashboard({
         <div className="card">
           <h3>Simulazione posa pannelli sul tetto</h3>
           <div className="card-note">
-            Scegli il modulo (di default Trina Vertex S+ da 505 Wp, 1961 × 1134 mm; potenza e misure modificabili), disegna le aree del tetto e posiziona i moduli a blocchi con gli strumenti a destra della mappa: raggiunta la taglia dell&apos;impianto non se ne aggiungono altri. Poi genera la vista 3D da inserire nel PDF. Simulazione indicativa, da verificare in sopralluogo.
+            Scegli il modulo (di default Trina Vertex S+ da 505 Wp, 1961 × 1134 mm; potenza e misure modificabili), posiziona i moduli a blocchi con gli strumenti a destra della mappa: raggiunta la taglia dell&apos;impianto non se ne aggiungono altri. Poi genera la vista 3D da inserire nel PDF. Simulazione indicativa, da verificare in sopralluogo.
           </div>
           {!tettoVisitato ? null : Number.isFinite(centroPosa.lat) && Number.isFinite(centroPosa.lng) ? (
             <RoofPlanner
@@ -3136,7 +3136,7 @@ function PrintReport({
           <h2 className="pr-h2"><span className="pr-section-tag">B</span>Simulazione di posa dei moduli sul tetto</h2>
           <img src={posaPdf.pianta} alt="Disposizione dei moduli sul tetto (vista dall'alto)" className="pr-photo" />
           <p className="pr-note" style={{ margin: "4px 0 10px" }}>
-            Vista dall&apos;alto: aree utili in giallo, moduli posizionati in blu scuro, eventuali ostacoli in rosso.
+            Vista dall&apos;alto: i moduli posizionati sono in blu scuro.
           </p>
           <div style={{ display: "grid", gridTemplateColumns: posaPdf.v3d2 ? "1fr 1fr" : "1fr", gap: 8, ...(posaPdf.v3d2 ? {} : { maxWidth: "68%", margin: "0 auto" }) }}>
             <img src={posaPdf.v3d1} alt="Vista 3D della simulazione" className="pr-photo" />
@@ -3179,8 +3179,8 @@ function PrintReport({
               ? ` Ripartizione dei moduli tra le aree: ${posaPdf.riepilogo.ripartizione === "uniforme" ? "uniforme (stessa quantità su ogni area, nei limiti della capacità)" : "in ordine (la prima area si riempie, le successive ricevono il resto)"}.`
               : ""}
             {posaPdf.riepilogo?.rilievoReale
-              ? " Simulazione indicativa: la disposizione è calcolata sulle aree disegnate sulla foto aerea; la vista 3D usa il rilievo delle superfici e la foto aerea di Google Solar API (Imagery © Google), con quote a risoluzione di circa 50 cm."
-              : " Simulazione indicativa: la disposizione è calcolata sulle aree disegnate sulla foto satellitare; quote e pareti degli edifici nella vista 3D sono stimate."}
+              ? " Simulazione indicativa: la disposizione è definita sulla foto aerea; la vista 3D usa il rilievo delle superfici e la foto aerea di Google Solar API (Imagery © Google), con quote a risoluzione di circa 50 cm."
+              : " Simulazione indicativa: la disposizione è definita sulla foto satellitare; quote e pareti degli edifici nella vista 3D sono stimate."}
             {posaPdf.riepilogo?.manuale ? " La disposizione dei moduli è stata definita manualmente." : " Distanze dai bordi e interfila sono impostate per evitare ombreggiamenti reciproci."}{" "} Ingombri, ombreggiamenti, portata della copertura e vincoli vanno verificati in sopralluogo.
           </p>
           <PdfFooter pagina={4} totale={6 + extra} />

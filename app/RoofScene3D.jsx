@@ -703,20 +703,75 @@ const RoofScene3D = forwardRef(function RoofScene3D({ scena, className, stile = 
 
       /* -------------------------------------------------- camera + controlli */
 
-      const hRif = rilievo ? Math.min(altMax, 20) : altezzaBase;
+      // La vista è centrata sul tetto che ospita i moduli. Con il rilievo si prende tutta la
+      // copertura continua sotto i moduli (senza salti di quota: così restano fuori gli edifici
+      // attaccati più bassi o più alti e gli alberi); senza rilievo, il campo fotovoltaico.
+      let pxmin = Infinity, pxmax = -Infinity, pymin = Infinity, pymax = -Infinity;
+      const quoteModuli = [];
+      for (const p of pannelli) {
+        pxmin = Math.min(pxmin, p.cx); pxmax = Math.max(pxmax, p.cx);
+        pymin = Math.min(pymin, p.cy); pymax = Math.max(pymax, p.cy);
+        const area = aree[p.areaIdx] || aree[0];
+        if (area) quoteModuli.push(quota(area, p.cx, p.cy));
+      }
+      const conModuli = pannelli.length > 0;
+      const campo = conModuli ? { x: (pxmin + pxmax) / 2, y: (pymin + pymax) / 2 } : ctr;
+      quoteModuli.sort((a, b) => a - b);
+      const quotaVista = quoteModuli.length ? quoteModuli[Math.floor(quoteModuli.length / 2)] : altezzaBase;
+
+      let tetto = null; // ingombro della copertura sotto i moduli
+      if (rilievo && conModuli) {
+        const { nx, ny, passoM: p, estensioneM: E, quote: Q } = rilievo;
+        const visti = new Uint8Array(nx * ny);
+        const coda = [];
+        for (const q of pannelli) {
+          const i = Math.round((q.cx + E) / p), j = Math.round((E - q.cy) / p);
+          if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
+          const k = j * nx + i;
+          if (!visti[k] && Q[k] > 2) { visti[k] = 1; coda.push(k); }
+        }
+        const limite = Math.max(70, Math.hypot(pxmax - pxmin, pymax - pymin)); // non oltre ±70 m dal campo
+        let n = 0, x0 = pxmin, x1 = pxmax, y0 = pymin, y1 = pymax;
+        while (coda.length) {
+          const c = coda.pop();
+          const i = c % nx, j = (c - i) / nx;
+          const x = -E + i * p, y = E - j * p;
+          n++;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const ii = i + di, jj = j + dj;
+            if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+            const k = jj * nx + ii;
+            if (visti[k] || Q[k] <= 2 || Math.abs(Q[k] - Q[c]) > 0.8) continue;
+            if (Math.abs(-E + ii * p - campo.x) > limite || Math.abs(E - jj * p - campo.y) > limite) continue;
+            visti[k] = 1;
+            coda.push(k);
+          }
+        }
+        if (n >= 30) tetto = { x0, x1, y0, y1 };
+      }
+      const centroVista = tetto ? { x: (tetto.x0 + tetto.x1) / 2, y: (tetto.y0 + tetto.y1) / 2 } : campo;
+      const raggioVista = Math.max(10, tetto
+        ? Math.hypot(tetto.x1 - tetto.x0, tetto.y1 - tetto.y0) / 2
+        : conModuli ? (Math.hypot(pxmax - pxmin, pymax - pymin) / 2 + 2) * 1.4 : raggio);
+      const dist = Math.max(28, raggioVista * 3.15);
+
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.enableDamping = false;
-      controls.maxPolarAngle = Math.PI / 2 - 0.02;
-      controls.minDistance = 6;
-      controls.maxDistance = Rscena * 6;
-      controls.target.set(ctr.x, hRif * 0.35, -ctr.y);
+      controls.enablePan = false; // il tetto resta al centro: si ruota e si ingrandisce soltanto
+      controls.zoomToCursor = false;
+      controls.maxPolarAngle = Math.PI / 2 - 0.08;
+      controls.minDistance = Math.max(12, raggioVista * 0.7);
+      controls.maxDistance = Math.max(dist * 2, Rscena * 2.5);
+      const bersaglio = [centroVista.x, quotaVista, -centroVista.y];
+      controls.target.set(...bersaglio);
 
-      const dist = Math.max(32, raggio * 2.9);
+      const da = (dx, dy, dz) => [bersaglio[0] + dx * dist, bersaglio[1] + dy * dist, bersaglio[2] + dz * dist];
       const viste = {
-        alto: () => ({ pos: [ctr.x, dist * 1.25, -ctr.y + 0.001], up: [0, 0, -1] }),
-        sud_est: () => ({ pos: [ctr.x + dist * 0.55, dist * 0.62, -ctr.y + dist * 0.8], up: [0, 1, 0] }),
-        sud_ovest: () => ({ pos: [ctr.x - dist * 0.55, dist * 0.62, -ctr.y + dist * 0.8], up: [0, 1, 0] }),
-        nord_est: () => ({ pos: [ctr.x + dist * 0.55, dist * 0.62, -ctr.y - dist * 0.8], up: [0, 1, 0] }),
+        alto: () => ({ pos: [bersaglio[0], bersaglio[1] + dist * 1.25, bersaglio[2] + 0.001], up: [0, 0, -1] }),
+        sud_est: () => ({ pos: da(0.55, 0.62, 0.8), up: [0, 1, 0] }),
+        sud_ovest: () => ({ pos: da(-0.55, 0.62, 0.8), up: [0, 1, 0] }),
+        nord_est: () => ({ pos: da(0.55, 0.62, -0.8), up: [0, 1, 0] }),
       };
 
       const render = () => renderer.render(scene, camera);
@@ -726,7 +781,7 @@ const RoofScene3D = forwardRef(function RoofScene3D({ scena, className, stile = 
         const v = (viste[nome] || viste.sud_est)();
         camera.up.set(...v.up);
         camera.position.set(...v.pos);
-        controls.target.set(ctr.x, nome === "alto" ? 0 : hRif * 0.35, -ctr.y);
+        controls.target.set(...bersaglio);
         controls.update();
         render();
       }

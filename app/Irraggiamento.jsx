@@ -5,8 +5,9 @@ import { lngLatToLocale, localeToLngLat } from "../lib/roofLayout";
 import { decodificaFlusso, scalaFlusso, pixelFlusso, valoreIn, mediaInArea, nomeVerso, COLORI_FLUSSO } from "../lib/irraggiamento";
 
 // Irradiazione solare (pulsante "Sole" negli strumenti): mappa a colori sui tetti (Google Solar) e
-// classifica delle aree disegnate (Google + resa PVGIS per pendenza e verso).
+// classifica dei blocchi di moduli (Google + resa PVGIS per pendenza e verso).
 
+// l'irradiazione va sotto i moduli
 const LAYER_MODULI = ["man-fill", "man-line"];
 const norm180 = (g) => ((((g + 180) % 360) + 360) % 360) - 180;
 const numero = (v) => (v === null || v === undefined ? "—" : v.toLocaleString("it-IT"));
@@ -106,13 +107,11 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
     const E = flusso.estensioneM;
     const c = (x, y) => localeToLngLat(centro, { x, y });
     map.addSource("irr", { type: "image", url: immagine, coordinates: [c(-E, E), c(E, E), c(E, -E), c(-E, -E)] });
-    map.addLayer({ id: "irr-layer", type: "raster", source: "irr", paint: { "raster-opacity": 0.88, "raster-fade-duration": 0 } }, "aree-fill");
-    map.setLayoutProperty("aree-fill", "visibility", "none"); // il giallo delle aree falserebbe i colori
+    map.addLayer({ id: "irr-layer", type: "raster", source: "irr", paint: { "raster-opacity": 0.88, "raster-fade-duration": 0 } }, map.getLayer("man-fill") ? "man-fill" : undefined);
     return () => {
       if (mapRef.current !== map) return; // mappa già smontata
       if (map.getLayer("irr-layer")) map.removeLayer("irr-layer");
       if (map.getSource("irr")) map.removeSource("irr");
-      map.setLayoutProperty("aree-fill", "visibility", "visible");
     };
   }, [attivo, immagine, mapPronta, mapRef, flusso, centro]);
 
@@ -189,7 +188,7 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
       </div>
       {attivo && errore && (
         <div className="error-box" style={{ marginTop: 8 }}>
-          {errore} Puoi comunque confrontare le falde: disegnale e usa la tabella qui sotto.
+          {errore} Per confrontare le falde posiziona un blocco su ciascuna e usa la tabella qui sotto.
         </div>
       )}
       {attivo && flusso && <Legenda mapRef={mapRef} mapPronta={mapPronta} centro={centro} flusso={flusso} scala={scala} />}
@@ -199,11 +198,11 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
             <table>
               <thead>
                 <tr>
-                  <th>Area (dalla migliore)</th>
+                  <th>Blocco (dal migliore)</th>
                   <th>Esposizione</th>
                   <th>Sole sul tetto<small>kWh/kW·anno, con ombre</small></th>
                   <th>Resa PVGIS<small>kWh/kWp·anno, senza ombre</small></th>
-                  <th>Rispetto alla migliore</th>
+                  <th>Rispetto al migliore</th>
                 </tr>
               </thead>
               <tbody>
@@ -221,10 +220,10 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
                 ))}
               </tbody>
             </table>
-            <p className="hint">La resa PVGIS usa pendenza e verso scritti nell&apos;area: controllali (clicca l&apos;area) prima di confrontare.</p>
+            <p className="hint">La resa PVGIS usa pendenza e orientamento di ogni blocco: controllali (clicca il blocco) prima di confrontare.</p>
           </div>
         ) : (
-          <p className="hint">Disegna le falde con il pulsante &quot;Area&quot;: compare la classifica con la resa di ciascuna.</p>
+          <p className="hint">Posiziona un blocco di moduli su ogni falda: compare la classifica con la resa di ciascuno.</p>
         )
       )}
     </div>

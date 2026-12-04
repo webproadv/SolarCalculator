@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { lngLatToLocale, localeToLngLat, puntoInPoligono, POSA_DEFAULT } from "../lib/roofLayout";
 import {
   assi, misure, filaProposta, moduliBlocco, contaModuli, ingombro, trasla, ruota, estendi, replica, alterna,
-  filaDaPunti, fileDaPunto, azimutDeiLati, analizzaBlocchi, entro, centriModuli,
+  filaDaPunti, fileDaPunto, analizzaBlocchi, entro, centriModuli,
 } from "../lib/blocchi";
 import Icona, { Tasto } from "./Icone";
 
@@ -51,7 +51,6 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
   const [fase, setFase] = useState(0); // 0 = nessun posizionamento, 1/2/3 = clic atteso
   const [anteprima, setAnteprima] = useState(null);
   const [togli, setTogli] = useState(false); // clic su un modulo = toglilo/rimettilo
-  const [aggancia, setAggancia] = useState(true);
   const [storia, setStoria] = useState([]);
   const p0Ref = useRef(null);
   const filaRef = useRef(null);
@@ -220,11 +219,10 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
       return { ...pr, origine: localeToLngLat(centro, p) };
     }
     if (fase === 2) {
-      const lati = aggancia ? areeLocali.flatMap((a) => azimutDeiLati(a.poligono)) : [];
       const area = areeLocali.findIndex((a) => puntoInPoligono(p0Ref.current, a.poligono));
       // su falda si guarda verso dove scende la falda, sul piano verso l'orientamento del preventivo
       const pref = parametri.tipo === "falda" && aree[area] ? 180 + aree[area].orient : azPreferito;
-      const fila = filaDaPunti(p0Ref.current, p, parametri, modulo, centro, pref, lati);
+      const fila = filaDaPunti(p0Ref.current, p, parametri, modulo, centro, pref);
       return entro(fila, liberi(), modulo, centro, { vicinoA: [p0Ref.current] });
     }
     const file = fileDaPunto(filaRef.current, p, modulo, centro);
@@ -440,7 +438,7 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
   }, []);
 
   return {
-    blocchi, parametri, scelto, selezionato, setSelezionato, fase, anteprima, togli, setTogli, aggancia, setAggancia,
+    blocchi, parametri, scelto, selezionato, setSelezionato, fase, anteprima, togli, setTogli,
     storia, analisi, gestori, avvia, termina, interrompi, impostaParametri, antiOmbra, elimina, eliminaTutti,
     annullaUltima, replicaBlocco, estendiBlocco, ruotaBlocco, spostaBlocco, togliExtra,
     rimasti: Math.max(0, tetto - analisi.totale),
@@ -471,11 +469,11 @@ function Numero({ label, value, onCommit, min, max, step = 1, title }) {
 }
 
 // Impostazioni dei moduli (del blocco selezionato o dei prossimi)
-export function ParametriPosa({ pm }) {
+export function ParametriPosa({ pm, nudo }) {
   const p = pm.scelto || pm.parametri;
   return (
-    <div className="st-scheda">
-      <div className="st-titolo">{pm.scelto ? "Moduli di questo blocco" : "Moduli da posare"}</div>
+    <div className={nudo ? "st-corpo" : "st-scheda"}>
+      {!pm.scelto && <div className="st-titolo">Moduli da posare</div>}
       <div className="st-fila">
         <Tasto piccolo icona="verticale" testo="Verticali" titolo="Moduli verticali" attivo={p.portrait} onClick={() => pm.impostaParametri({ portrait: true })} />
         <Tasto piccolo icona="orizzontale" testo="Orizzontali" titolo="Moduli orizzontali" attivo={!p.portrait} onClick={() => pm.impostaParametri({ portrait: false })} />
@@ -497,21 +495,18 @@ export function ParametriPosa({ pm }) {
           <Icona nome="ombra" size={15} /> Usa distanza anti-ombra
         </button>
       )}
-      <label className="posa-check st-check">
-        <input type="checkbox" checked={pm.aggancia} onChange={(e) => pm.setAggancia(e.target.checked)} />
-        Aggancia ai lati dell&apos;area
-      </label>
     </div>
   );
 }
 
-const CROCE = [["dietro", "su", "dietro"], ["sinistra", "sinistra", "a sinistra"], ["destra", "destra", "a destra"], ["avanti", "giu", "davanti"]];
+const FRECCE = [["sinistra", "sinistra", "a sinistra"], ["dietro", "su", "dietro"], ["avanti", "giu", "davanti"], ["destra", "destra", "a destra"]];
 // sullo schermo (blocco rivolto a Sud) "dietro" è in alto
 const PASSI = { su: [0, 0.1], giu: [0, -0.1], sinistra: [-0.1, 0], destra: [0.1, 0] };
 
 // Comandi del blocco selezionato
 export function ComandiBlocco({ pm }) {
   const [cosa, setCosa] = useState("sposta"); // "sposta" | "replica"
+  const [scheda, setScheda] = useState("blocco"); // "blocco" | "moduli"
   const [distanza, setDistanza] = useState(0.6);
   const b = pm.scelto;
   if (!b) return null;
@@ -524,6 +519,11 @@ export function ComandiBlocco({ pm }) {
         <Tasto piccolo icona="cestino" titolo="Elimina questo blocco (Canc)" onClick={() => pm.elimina(b.id)} />
         <Tasto piccolo icona="ok" titolo="Fine modifiche" onClick={() => pm.setSelezionato(null)} />
       </div>
+      <div className="posa-seg st-seg">
+        <button type="button" className={scheda === "blocco" ? "on" : ""} onClick={() => setScheda("blocco")}>Posizione</button>
+        <button type="button" className={scheda === "moduli" ? "on" : ""} onClick={() => setScheda("moduli")}>Impostazioni</button>
+      </div>
+      {scheda === "moduli" ? <ParametriPosa pm={pm} nudo /> : (<>
       {[["Colonne", "destra", b.cols], ["File", "dietro", b.righe]].map(([nome, lato, n]) => (
         <div key={nome} className="st-passo">
           <span>{nome}</span>
@@ -536,10 +536,10 @@ export function ComandiBlocco({ pm }) {
         <button type="button" className={cosa === "sposta" ? "on" : ""} onClick={() => setCosa("sposta")}>Sposta</button>
         <button type="button" className={cosa === "replica" ? "on" : ""} onClick={() => setCosa("replica")}>Replica</button>
       </div>
-      <div className="st-croce">
-        {CROCE.map(([lato, icona, nome]) => (
+      <div className="st-frecce">
+        {FRECCE.map(([lato, icona, nome]) => (
           <button
-            key={lato} type="button" className={`pm-${lato}`}
+            key={lato} type="button"
             disabled={cosa === "replica" && pieno}
             title={cosa === "replica" ? `Replica il blocco ${nome}` : "Sposta di 10 cm (da tastiera: frecce 5 cm, con Maiusc 50 cm)"}
             aria-label={cosa === "replica" ? `Replica ${nome}` : `Sposta ${icona}`}
@@ -550,7 +550,7 @@ export function ComandiBlocco({ pm }) {
         ))}
       </div>
       {cosa === "replica" && (
-        <div className="st-campi"><Numero label="Distanza tra blocchi m" value={distanza} min={0} max={20} step={0.1} onCommit={setDistanza} /></div>
+        <div className="st-linea"><Numero label="Distanza tra blocchi m" value={distanza} min={0} max={20} step={0.1} onCommit={setDistanza} /></div>
       )}
       <div className="st-fila">
         <Tasto piccolo icona="antiorario" testo="1°" titolo="Ruota di 1° in senso antiorario" onClick={() => pm.ruotaBlocco(-1)} />
@@ -558,10 +558,11 @@ export function ComandiBlocco({ pm }) {
         <Tasto piccolo icona="orario" testo="90°" titolo="Ruota di 90°" onClick={() => pm.ruotaBlocco(90)} />
         <Tasto piccolo icona="capovolgi" testo="180°" titolo="Capovolgi il blocco" onClick={() => pm.ruotaBlocco(180)} />
       </div>
-      <div className="st-campi">
+      <div className="st-linea">
         <Numero label="Orientamento ° (0 = Sud)" value={Math.round(((((b.az - 180) % 360) + 540) % 360) - 180)} min={-180} max={180}
           onCommit={(v) => pm.ruotaBlocco(180 + v - b.az)} />
       </div>
+      </>)}
     </div>
   );
 }
