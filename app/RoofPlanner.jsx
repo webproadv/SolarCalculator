@@ -7,6 +7,7 @@ import OrientamentoDial from "./OrientamentoDial";
 import { decodificaRilievo, stimaPiano } from "../lib/rilievo";
 import { usePosaManuale, parametriIniziali, ParametriPosa, BarraBlocchi, LAYER_MANUALE, LAYER_MANUALE_GUIDE } from "./PosaManuale";
 import { contaModuli, ingombro, filaProposta } from "../lib/blocchi";
+import Irraggiamento from "./Irraggiamento";
 import {
   MODULO,
   POSA_DEFAULT,
@@ -185,6 +186,7 @@ export default function RoofPlanner({
   posa, // { aree, altezzaM, immagini } | null
   onPosaChange,
   onAdeguaKwp,
+  perditePct, // perdite di sistema del preventivo (per la resa PVGIS delle aree)
 }) {
   const aree = useMemo(() => posa?.aree || [], [posa]);
   const altezzaM = posa?.altezzaM ?? 8;
@@ -220,6 +222,7 @@ export default function RoofPlanner({
   const [rilievoErr, setRilievoErr] = useState("");
   const [autoMsg, setAutoMsg] = useState(null); // { tipo: "ok"|"warn", testo }
   const [fotoGoogle, setFotoGoogle] = useState(true);
+  const [irraggiamento, setIrraggiamento] = useState(false); // mappa del sole accesa
   const ref3d = useRef(null);
 
   // specchi per i gestori dell'evento della mappa (registrati una sola volta)
@@ -532,7 +535,7 @@ export default function RoofPlanner({
       url: rilievo.fotoDataUrl,
       coordinates: [c(-E, E), c(E, E), c(E, -E), c(-E, -E)],
     });
-    map.addLayer({ id: "google-foto-layer", type: "raster", source: "google-foto", paint: { "raster-opacity": 1, "raster-fade-duration": 0 } }, "aree-fill");
+    map.addLayer({ id: "google-foto-layer", type: "raster", source: "google-foto", paint: { "raster-opacity": 1, "raster-fade-duration": 0 } }, map.getLayer("irr-layer") ? "irr-layer" : "aree-fill");
     return pulisci;
   }, [rilievo, fotoGoogle, mapPronta, centro]);
 
@@ -734,6 +737,11 @@ export default function RoofPlanner({
     const map = mapRef.current;
     if (!map || !dist.posizionati) return;
     setErrore("");
+    // la mappa del sole non deve finire nelle immagini: si spegne prima di fotografare
+    if (irraggiamento) {
+      setIrraggiamento(false);
+      await new Promise((r) => setTimeout(r, 100));
+    }
     try {
       // Per riprodurre tutto l'edificio serve il rilievo (quote reali): se manca lo scarico adesso.
       let ril = rilievo;
@@ -1116,6 +1124,11 @@ export default function RoofPlanner({
           </label>
         </div>
       )}
+
+      <Irraggiamento
+        attivo={irraggiamento} onAttivo={setIrraggiamento} mapRef={mapRef} mapPronta={mapPronta} centro={centro}
+        aree={aree} areeLocali={areeLocali} perditePct={perditePct} manuale={manuale}
+      />
 
       <div className="posa-mapwrap">
         <div ref={containerRef} className="posa-map" />

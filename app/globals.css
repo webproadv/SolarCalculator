@@ -549,6 +549,18 @@ th.num{ text-align:right; }
 @media (max-width:1000px){ .pm-gruppi{ grid-template-columns:1fr 1fr; } }
 @media (max-width:520px){ .pm-gruppi{ grid-template-columns:1fr; } .posa-mapwrap .posa-legend{ position:static; } }
 
+/* irradiazione solare */
+.irr{ margin:10px 0; }
+.irr-barra{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.irr-legenda{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; font-size:12.5px; }
+.irr-legenda i{ display:inline-block; width:180px; height:12px; border-radius:6px; }
+.irr-legenda strong{ margin-left:8px; }
+.irr-tabella{ margin-top:8px; overflow-x:auto; }
+.irr-tabella table{ width:100%; border-collapse:collapse; font-size:13px; }
+.irr-tabella th, .irr-tabella td{ text-align:left; padding:6px 8px; border-bottom:1px solid var(--border-strong); }
+.irr-tabella th small{ display:block; font-weight:400; opacity:.7; }
+.irr-tabella .hint{ margin:6px 0 0; font-size:12px; }
+
 /* rilievo reale e ripartizione moduli */
 .posa-rilievo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .posa-rilievo-ok { font-size: 13px; font-weight: 600; color: #047857; }

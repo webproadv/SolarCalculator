@@ -2532,6 +2532,7 @@ function Dashboard({
           {!tettoVisitato ? null : Number.isFinite(centroPosa.lat) && Number.isFinite(centroPosa.lng) ? (
             <RoofPlanner
               centro={centroPosa}
+              perditePct={quote.input.pvgisIpotesi?.perditePct}
               pannelliRichiesti={pannelliStimati}
               kwpRichiesti={kwp}
               inclinazioneForm={quote.input.inclinazioneGradi}
