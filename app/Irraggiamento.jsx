@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { lngLatToLocale, localeToLngLat } from "../lib/roofLayout";
 import { decodificaFlusso, scalaFlusso, pixelFlusso, valoreIn, mediaInArea, nomeVerso, COLORI_FLUSSO } from "../lib/irraggiamento";
 
-// Bottone "irradiazione solare": mappa a colori sui tetti (Google Solar) e
+// Irradiazione solare (pulsante "Sole" negli strumenti): mappa a colori sui tetti (Google Solar) e
 // classifica delle aree disegnate (Google + resa PVGIS per pendenza e verso).
 
-const LAYER_MODULI = ["pann-extra-fill", "pann-usati-fill", "pann-usati-line", "man-fill", "man-line"];
+const LAYER_MODULI = ["man-fill", "man-line"];
 const norm180 = (g) => ((((g + 180) % 360) + 360) % 360) - 180;
 const numero = (v) => (v === null || v === undefined ? "—" : v.toLocaleString("it-IT"));
 
@@ -43,12 +43,12 @@ function Legenda({ mapRef, mapPronta, centro, flusso, scala }) {
   );
 }
 
-export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, centro, aree, areeLocali, perditePct, manuale }) {
+export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, centro, aree, areeLocali, perditePct }) {
   const [flusso, setFlusso] = useState(null);
   const [errore, setErrore] = useState("");
   const [carico, setCarico] = useState(false);
   const [soloTetti, setSoloTetti] = useState(true);
-  const [moduli, setModuli] = useState(manuale);
+  const [moduli, setModuli] = useState(true);
   const [rese, setRese] = useState({}); // chiave -> kWh/kWp (null = errore)
   const richiesteRef = useRef(new Set());
   const sitoRef = useRef("");
@@ -64,7 +64,6 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
     onAttivo(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [centro.lat, centro.lng]);
-  useEffect(() => { setModuli(manuale); }, [manuale]);
 
   async function scarica() {
     const sito = sitoRef.current;
@@ -85,10 +84,11 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
       if (sito === sitoRef.current) setCarico(false);
     }
   }
-  function commuta() {
-    if (!attivo && !flusso && !carico) scarica();
-    onAttivo(!attivo);
-  }
+  // si scarica alla prima accensione (e si riprova riaccendendo, dopo un errore)
+  useEffect(() => {
+    if (attivo && !flusso && !carico) scarica();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attivo]);
 
   const scala = useMemo(() => (flusso ? scalaFlusso(flusso) : null), [flusso]);
   const immagine = useMemo(() => {
@@ -167,14 +167,13 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
       .sort((x, y) => (y[campo] || 0) - (x[campo] || 0));
   }, [aree, areeLocali, flusso, rese, perdite]);
 
+  if (!attivo) return null;
   return (
     <div className="irr">
       <div className="irr-barra">
-        <button type="button" className={`btn btn-sm ${attivo ? "btn-primary" : "btn-ghost"}`} onClick={commuta} disabled={!mapPronta} aria-pressed={attivo}>
-          ☀ {attivo ? "Nascondi irradiazione solare" : "Mostra irradiazione solare"}
-        </button>
-        {attivo && carico && <span className="hint" style={{ margin: 0 }}>Scarico i dati di irradiazione…</span>}
-        {attivo && flusso && (
+        <strong>Irradiazione solare</strong>
+        {carico && <span className="hint" style={{ margin: 0 }}>Scarico i dati di irradiazione…</span>}
+        {flusso && (
           <>
             <label className="posa-check" style={{ margin: 0 }}>
               <input type="checkbox" checked={soloTetti} onChange={(e) => setSoloTetti(e.target.checked)} />
@@ -186,7 +185,7 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
             </label>
           </>
         )}
-        {attivo && errore && <button type="button" className="btn btn-ghost btn-sm" onClick={scarica}>Riprova</button>}
+        {errore && <button type="button" className="btn btn-ghost btn-sm" onClick={scarica}>Riprova</button>}
       </div>
       {attivo && errore && (
         <div className="error-box" style={{ marginTop: 8 }}>
@@ -225,7 +224,7 @@ export default function Irraggiamento({ attivo, onAttivo, mapRef, mapPronta, cen
             <p className="hint">La resa PVGIS usa pendenza e verso scritti nell&apos;area: controllali (clicca l&apos;area) prima di confrontare.</p>
           </div>
         ) : (
-          <p className="hint">Disegna le falde con &quot;Disegna area del tetto&quot;: compare la classifica con la resa di ciascuna.</p>
+          <p className="hint">Disegna le falde con il pulsante &quot;Area&quot;: compare la classifica con la resa di ciascuna.</p>
         )
       )}
     </div>

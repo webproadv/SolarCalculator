@@ -2527,7 +2527,7 @@ function Dashboard({
         <div className="card">
           <h3>Simulazione posa pannelli sul tetto</h3>
           <div className="card-note">
-            Scegli il modulo (di default Trina Vertex S+ da 505 Wp, 1961 × 1134 mm; potenza e misure modificabili), disegna le aree del tetto e lascia disporre i moduli all&apos;app oppure posizionali a mano a blocchi. Poi genera la vista 3D da inserire nel PDF. Simulazione indicativa, da verificare in sopralluogo.
+            Scegli il modulo (di default Trina Vertex S+ da 505 Wp, 1961 × 1134 mm; potenza e misure modificabili), disegna le aree del tetto e posiziona i moduli a blocchi con gli strumenti a destra della mappa: raggiunta la taglia dell&apos;impianto non se ne aggiungono altri. Poi genera la vista 3D da inserire nel PDF. Simulazione indicativa, da verificare in sopralluogo.
           </div>
           {!tettoVisitato ? null : Number.isFinite(centroPosa.lat) && Number.isFinite(centroPosa.lng) ? (
             <RoofPlanner

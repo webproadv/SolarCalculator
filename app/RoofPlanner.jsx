@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RoofScene3D from "./RoofScene3D";
 import OrientamentoDial from "./OrientamentoDial";
 import { decodificaRilievo, stimaPiano } from "../lib/rilievo";
-import { usePosaManuale, parametriIniziali, ParametriPosa, BarraBlocchi, LAYER_MANUALE, LAYER_MANUALE_GUIDE } from "./PosaManuale";
+import { usePosaManuale, ParametriPosa, ComandiBlocco, LAYER_MANUALE, LAYER_MANUALE_GUIDE } from "./PosaManuale";
+import Icona, { Tasto } from "./Icone";
 import { contaModuli, ingombro, filaProposta } from "../lib/blocchi";
 import Irraggiamento from "./Irraggiamento";
 import {
@@ -13,30 +14,28 @@ import {
   POSA_DEFAULT,
   lngLatToLocale,
   localeToLngLat,
-  calcolaLayoutArea,
-  distribuisciPannelli,
   puntoInPoligono,
+  areaPoligono,
+  azimutAllineatoAiLati,
 } from "../lib/roofLayout";
 
 // Simulazione indicativa della posa dei moduli sul tetto.
 //
 // Flusso: si sceglie il modulo, si disegnano sulla mappa satellitare le aree del tetto
-// (piano o a falda) e si decide come posare i moduli:
-//  - "auto": l'app riempie le aree e distribuisce i moduli richiesti;
-//  - "manuale": il commerciale piazza blocchi di moduli a mano (PosaManuale.jsx).
+// (piano o a falda) e si piazzano a mano i blocchi di moduli (PosaManuale.jsx), fino
+// a raggiungere la taglia dell'impianto. Gli strumenti stanno a destra della mappa.
 // Da lì si genera la vista 3D e si salvano le immagini per il PDF.
 //
 // Rilievo reale: su richiesta si scarica da Google Solar API il modello delle
 // superfici (DSM) e la foto aerea del sito; la vista 3D usa allora il rilievo
 // vero (tetti, alberi, edifici vicini) con la foto stesa sopra, e i moduli
-// poggiano sul piano della falda misurato. Con più aree in "auto", i moduli richiesti
-// si ripartiscono "in ordine" o "uniformemente".
+// poggiano sul piano della falda misurato.
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN;
 
 const LAYER_OVERLAY = [
   "aree-fill", "aree-line", "ostacoli-fill", "ostacoli-line",
-  "pann-extra-fill", "pann-usati-fill", "pann-usati-line", "bozza-line", "bozza-pts", ...LAYER_MANUALE,
+  "bozza-line", "bozza-pts", ...LAYER_MANUALE,
 ];
 
 // un colore per area: lo stesso sulla mappa, nell'elenco e nella vista 3D
@@ -54,10 +53,6 @@ function orientApp(az) {
   if (o > 180) o -= 360;
   return Math.round(o);
 }
-function diffGradi(a, b) {
-  const d = Math.abs(norm360(a - b));
-  return d > 180 ? 360 - d : d;
-}
 function riduciImmagine(dataUrl, maxW, q = 0.82) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -73,12 +68,11 @@ function riduciImmagine(dataUrl, maxW, q = 0.82) {
     img.src = dataUrl;
   });
 }
-function firmaLayout(aree, n, ripartizione = "sequenziale", modulo = null, blocchi = null) {
+// impronta di ciò che si vede nelle immagini salvate: se cambia, vanno rigenerate
+function firmaLayout(aree, n, modulo, blocchi) {
   const base = [aree.map((a) => [a.ring, a.ostacoli, a.tipo, a.tilt, a.orient, a.disposizione, a.orientamentoModulo, a.margine, a.allinea, a.riempiResti]), n];
   if (modulo) base.push([modulo.wp, modulo.lunghezzaM, modulo.larghezzaM]);
-  // la ripartizione entra nella firma solo se diversa dal default (compatibile con i salvataggi precedenti)
-  if (ripartizione !== "sequenziale") base.push(ripartizione);
-  if (blocchi) base.push(["manuale", blocchi]);
+  base.push(["manuale", blocchi]);
   const s = JSON.stringify(base);
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
@@ -133,26 +127,10 @@ function normalizzaModulo(m) {
   };
 }
 
-// Layout dei moduli in una area (stesso calcolo per la mappa e per le scelte automatiche)
-function layoutDiArea(a, centro, modulo) {
-  const poligono = a.ring.map((p) => lngLatToLocale(centro, p));
-  const ostacoli = (a.ostacoli || []).map((o) => o.map((p) => lngLatToLocale(centro, p)));
-  const azBase = a.tipo === "piano" && a.disposizione === "estovest" ? 90 + a.orient : 180 + a.orient;
-  const layout = calcolaLayoutArea({
-    poligono,
-    ostacoli,
-    tipo: a.tipo,
-    azimutFaccia: norm360(azBase),
-    tiltDeg: a.tilt,
-    disposizione: a.disposizione,
-    allineaAiLati: a.allinea !== false,
-    orientamentoModulo: a.orientamentoModulo || "auto",
-    margineM: a.margine,
-    latitudine: centro.lat,
-    modulo,
-    riempiResti: a.riempiResti !== false,
-  });
-  return { ...layout, poligono, ostacoliLocali: ostacoli };
+// verso di un'area (bussola), allineato ai lati dell'edificio se è di poco diverso
+function azimutArea(a, poligono) {
+  const az = norm360(180 + a.orient);
+  return a.allinea === false ? az : azimutAllineatoAiLati(poligono, az);
 }
 
 // campo numerico che si conferma all'uscita (così si può digitare senza che il valore cambi a metà)
@@ -190,17 +168,14 @@ export default function RoofPlanner({
 }) {
   const aree = useMemo(() => posa?.aree || [], [posa]);
   const altezzaM = posa?.altezzaM ?? 8;
-  const ripartizione = posa?.ripartizione === "uniforme" ? "uniforme" : "sequenziale";
   const modulo = useMemo(() => normalizzaModulo(posa?.modulo), [posa?.modulo]);
   const moduloDefault = modulo.wp === MODULO.wp && modulo.lunghezzaM === MODULO.lunghezzaM && modulo.larghezzaM === MODULO.larghezzaM;
-  const massimo = Boolean(posa?.massimo); // true: si dispone il massimo numero di moduli possibile, a prescindere dalla taglia richiesta
   // moduli richiesti dal dimensionamento: con un modulo diverso da quello di riferimento si ricalcolano dai kWp
   const richiestiTaglia = moduloDefault ? Math.round(pannelliRichiesti) : Math.max(0, Math.round((Number(kwpRichiesti) * 1000) / modulo.wp));
   const presetModulo =
     PRESET_MODULI.find((x) => Math.abs(x.wp - modulo.wp) < 0.5 && Math.abs(x.lunghezzaM - modulo.lunghezzaM) < 0.0005 && Math.abs(x.larghezzaM - modulo.larghezzaM) < 0.0005)?.id || "custom";
   const orientForm = Number.isFinite(Number(orientamentoForm)) ? Number(orientamentoForm) : 0;
   const tiltForm = Number.isFinite(Number(inclinazioneForm)) ? Number(inclinazioneForm) : 10;
-  const manuale = posa?.modalita === "manuale";
 
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -220,7 +195,7 @@ export default function RoofPlanner({
   const [lavoro, setLavoro] = useState("");
   const [rilievo, setRilievo] = useState(null);
   const [rilievoErr, setRilievoErr] = useState("");
-  const [autoMsg, setAutoMsg] = useState(null); // { tipo: "ok"|"warn", testo }
+  const [avviso, setAvviso] = useState("");
   const [fotoGoogle, setFotoGoogle] = useState(true);
   const [irraggiamento, setIrraggiamento] = useState(false); // mappa del sole accesa
   const ref3d = useRef(null);
@@ -256,37 +231,32 @@ export default function RoofPlanner({
 
   /* ------------------------------------------------------------- calcolo */
 
-  const calcolo = useMemo(() => {
-    const layouts = aree.map((a) => layoutDiArea(a, centro, modulo));
-    const target = massimo && !manuale ? layouts.reduce((t, l) => t + l.capacita, 0) : richiestiTaglia;
-    const dist = distribuisciPannelli(layouts, target, ripartizione, modulo.wp);
-    return { layouts, dist, target };
-  }, [aree, centro, modulo, massimo, manuale, richiestiTaglia, ripartizione]);
-  const richiesti = calcolo.target;
-
-  const areeLocali = useMemo(() => calcolo.layouts.map((l) => ({ poligono: l.poligono, ostacoli: l.ostacoliLocali })), [calcolo]);
+  const richiesti = richiestiTaglia;
+  const areeLocali = useMemo(
+    () => aree.map((a) => ({
+      poligono: a.ring.map((p) => lngLatToLocale(centro, p)),
+      ostacoli: (a.ostacoli || []).map((o) => o.map((p) => lngLatToLocale(centro, p))),
+    })),
+    [aree, centro]
+  );
   const pm = usePosaManuale({
-    attiva: manuale, mapRef, mapPronta, centro, modulo, aree, areeLocali, posa, posaRef, onPosaChange,
+    attiva: true, mapRef, mapPronta, centro, modulo, aree, areeLocali, posa, posaRef, onPosaChange,
     azPreferito: norm360(180 + orientForm), tiltForm, disegnoInCorso: Boolean(modo) || Boolean(daConfigurare),
+    massimo: richiesti,
   });
   manualeRef.current = pm.gestori.current;
 
-  // conteggi: in automatico dalle aree, a mano dai blocchi
-  const dist = useMemo(() => {
-    if (!manuale) return calcolo.dist;
-    const usati = aree.map((_, i) => pm.analisi.moduli.filter((q) => q.areaIdx === i).length);
-    const n = pm.analisi.totale;
-    const kwp = Math.round(((n * modulo.wp) / 1000) * 100) / 100;
-    return { posizionati: n, usati, capacitaTotale: n, mancanti: Math.max(0, richiesti - n), kwp, kwpMassimi: kwp };
-  }, [manuale, calcolo, aree, pm.analisi, modulo.wp, richiesti]);
-  const firmaAttuale = firmaLayout(aree, richiesti, ripartizione, moduloDefault ? null : modulo, manuale ? pm.blocchi : null);
+  const posizionati = pm.analisi.totale;
+  const kwpPosati = Math.round(((posizionati * modulo.wp) / 1000) * 100) / 100;
+  const perArea = useMemo(() => aree.map((_, i) => pm.analisi.moduli.filter((q) => q.areaIdx === i).length), [aree, pm.analisi]);
+  const firmaAttuale = firmaLayout(aree, richiesti, moduloDefault ? null : modulo, pm.blocchi);
 
   // piano medio di ogni area dal rilievo reale (pendenza e verso della falda)
   const piani = useMemo(
-    () => (rilievo ? calcolo.layouts.map((l) => stimaPiano(rilievo, l.poligono, l.ostacoliLocali)) : []),
-    [rilievo, calcolo]
+    () => (rilievo ? areeLocali.map((a) => stimaPiano(rilievo, a.poligono, a.ostacoli)) : []),
+    [rilievo, areeLocali]
   );
-  // dati GeoJSON per la mappa
+  // dati GeoJSON per la mappa (i moduli li disegna PosaManuale)
   const geo = useMemo(() => {
     const pol = (pts) => {
       const ring = pts.map((p) => p.slice());
@@ -301,25 +271,11 @@ export default function RoofPlanner({
     const ostF = aree.flatMap((a) =>
       (a.ostacoli || []).map((o) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: pol(o) } }))
     );
-    const usati = [];
-    const extra = [];
-    (manuale ? [] : calcolo.layouts).forEach((l, i) => {
-      l.pannelli.forEach((p, k) => {
-        const f = {
-          type: "Feature",
-          properties: {},
-          geometry: { type: "Polygon", coordinates: pol(p.angoli.map((c) => localeToLngLat(centro, c))) },
-        };
-        (k < calcolo.dist.usati[i] ? usati : extra).push(f);
-      });
-    });
     return {
       aree: { type: "FeatureCollection", features: areeF },
       ostacoli: { type: "FeatureCollection", features: ostF },
-      usati: { type: "FeatureCollection", features: usati },
-      extra: { type: "FeatureCollection", features: extra },
     };
-  }, [aree, calcolo, centro, selezionata, manuale]);
+  }, [aree, selezionata]);
 
   const geoBozza = useMemo(() => {
     const feats = [];
@@ -359,7 +315,7 @@ export default function RoofPlanner({
 
         map.on("load", () => {
           const src = (id) => map.addSource(id, { type: "geojson", data: vuoto });
-          ["aree", "ostacoli", "pann-usati", "pann-extra", "bozza-linea", "bozza-punti"].forEach(src);
+          ["aree", "ostacoli", "bozza-linea", "bozza-punti"].forEach(src);
           map.addLayer({
             id: "aree-fill", type: "fill", source: "aree",
             paint: { "fill-color": ["coalesce", ["get", "c"], "#f59e0b"], "fill-opacity": ["case", ["==", ["get", "sel"], 1], 0.3, 0.18] },
@@ -370,9 +326,6 @@ export default function RoofPlanner({
           });
           map.addLayer({ id: "ostacoli-fill", type: "fill", source: "ostacoli", paint: { "fill-color": "#ef4444", "fill-opacity": 0.45 } });
           map.addLayer({ id: "ostacoli-line", type: "line", source: "ostacoli", paint: { "line-color": "#fecaca", "line-width": 1.5 } });
-          map.addLayer({ id: "pann-extra-fill", type: "fill", source: "pann-extra", paint: { "fill-color": "#93c5fd", "fill-opacity": 0.35 } });
-          map.addLayer({ id: "pann-usati-fill", type: "fill", source: "pann-usati", paint: { "fill-color": "#1e3a8a", "fill-opacity": 0.88 } });
-          map.addLayer({ id: "pann-usati-line", type: "line", source: "pann-usati", paint: { "line-color": "#bfdbfe", "line-width": 0.6 } });
           map.addLayer({ id: "bozza-line", type: "line", source: "bozza-linea", paint: { "line-color": "#22d3ee", "line-width": 2.5, "line-dasharray": [2, 1] } });
           map.addLayer({ id: "bozza-pts", type: "circle", source: "bozza-punti", paint: { "circle-radius": 5, "circle-color": "#22d3ee", "circle-stroke-color": "#0e7490", "circle-stroke-width": 2 } });
           setMapPronta(true);
@@ -468,8 +421,6 @@ export default function RoofPlanner({
     if (!map || !mapPronta) return;
     map.getSource("aree")?.setData(geo.aree);
     map.getSource("ostacoli")?.setData(geo.ostacoli);
-    map.getSource("pann-usati")?.setData(geo.usati);
-    map.getSource("pann-extra")?.setData(geo.extra);
   }, [geo, mapPronta]);
   useEffect(() => {
     const map = mapRef.current;
@@ -491,7 +442,7 @@ export default function RoofPlanner({
     setRilievo(null);
     setRilievoErr("");
     setScena3d(null);
-    setAutoMsg(null);
+    setAvviso("");
   }, [centro.lat, centro.lng]);
 
   async function caricaRilievo() {
@@ -582,6 +533,9 @@ export default function RoofPlanner({
   };
 
   function avviaDisegno(m) {
+    pm.interrompi();
+    pm.setTogli(false);
+    setConfermaCancella(false);
     setErrore("");
     setBozza([]);
     setDaConfigurare(null);
@@ -590,6 +544,15 @@ export default function RoofPlanner({
   function annullaDisegno() {
     setBozza([]);
     setModo(null);
+  }
+
+  function avviaBlocco() {
+    if (pm.fase) { pm.interrompi(); return; }
+    annullaDisegno();
+    setDaConfigurare(null);
+    setSelezionata(null);
+    setConfermaCancella(false);
+    pm.avvia();
   }
 
   function creaArea(tipo) {
@@ -601,20 +564,16 @@ export default function RoofPlanner({
       tipo,
       ring: daConfigurare.ring,
       ostacoli: [],
-      tilt: piano ? POSA_DEFAULT.tiltPianoSud : Math.max(5, Math.min(60, tiltForm)),
+      tilt: piano ? tiltForm : Math.max(5, Math.min(60, tiltForm)),
       orient: orientForm,
       disposizione: "sud",
       orientamentoModulo: "auto",
       margine: piano ? POSA_DEFAULT.marginePiano : POSA_DEFAULT.margineFalda,
       allinea: true,
     };
-    const patch = { aree: [...aree, area] };
-    if (manuale) {
-      // i prossimi blocchi partono con tipo, inclinazione e distanze adatte a quest'area
-      const p = { ...pm.parametri, tipo, tilt: piano ? tiltForm : area.tilt };
-      patch.parametri = { ...p, filaM: filaProposta(p, modulo, centro.lat) };
-    }
-    aggiornaPosa(patch);
+    // i prossimi blocchi partono con tipo, inclinazione e distanze adatte a quest'area
+    const p = { ...pm.parametri, tipo, tilt: piano ? tiltForm : area.tilt };
+    aggiornaPosa({ aree: [...aree, area], parametri: { ...p, filaM: filaProposta(p, modulo, centro.lat) } });
     setSelezionata(area.id);
     setDaConfigurare(null);
   }
@@ -625,14 +584,6 @@ export default function RoofPlanner({
   function eliminaArea(id) {
     aggiornaPosa({ aree: aree.filter((a) => a.id !== id) });
     if (selezionata === id) setSelezionata(null);
-  }
-  function spostaArea(id, delta) {
-    const i = aree.findIndex((a) => a.id === id);
-    const j = i + delta;
-    if (i < 0 || j < 0 || j >= aree.length) return;
-    const copia = aree.slice();
-    [copia[i], copia[j]] = [copia[j], copia[i]];
-    aggiornaPosa({ aree: copia });
   }
   // sposta un'area (e i suoi ostacoli) di dx, dy metri (x = Est, y = Nord)
   const traslaAreaRef = useRef(() => {});
@@ -706,7 +657,6 @@ export default function RoofPlanner({
     setSelezionata(null);
     setSpostaAttivo(false);
     setConfermaCancella(false);
-    setAutoMsg(null);
   }
 
   function rimuoviOstacoli(id) {
@@ -715,7 +665,7 @@ export default function RoofPlanner({
   function cambiaTipo(a, tipo) {
     modificaArea(a.id, {
       tipo,
-      tilt: tipo === "piano" ? (a.disposizione === "estovest" ? POSA_DEFAULT.tiltPianoEstOvest : POSA_DEFAULT.tiltPianoSud) : Math.max(5, Math.min(60, tiltForm)),
+      tilt: tipo === "piano" ? tiltForm : Math.max(5, Math.min(60, tiltForm)),
       margine: tipo === "piano" ? POSA_DEFAULT.marginePiano : POSA_DEFAULT.margineFalda,
       disposizione: "sud",
     });
@@ -735,7 +685,8 @@ export default function RoofPlanner({
 
   async function generaVista3d() {
     const map = mapRef.current;
-    if (!map || !dist.posizionati) return;
+    if (!map || !posizionati) return;
+    setAvviso("");
     setErrore("");
     // la mappa del sole non deve finire nelle immagini: si spegne prima di fotografare
     if (irraggiamento) {
@@ -751,45 +702,36 @@ export default function RoofPlanner({
         senzaRilievo = !ril;
       }
       setLavoro("Preparo la vista 3D…");
-      const pianiUsati = ril ? (ril === rilievo ? piani : calcolo.layouts.map((l) => stimaPiano(ril, l.poligono, l.ostacoliLocali))) : [];
+      const pianiUsati = ril ? (ril === rilievo ? piani : areeLocali.map((a) => stimaPiano(ril, a.poligono, a.ostacoli))) : [];
 
       const pannelli = [];
-      if (!manuale) {
-        calcolo.layouts.forEach((l, i) => {
-          l.pannelli.slice(0, dist.usati[i]).forEach((p) =>
-            pannelli.push({ cx: p.cx, cy: p.cy, az: p.az, tilt: p.tilt, portrait: p.portrait, areaIdx: i })
-          );
-        });
-      }
       const areeScena = aree.map((a, i) => ({
         nome: a.nome,
         colore: coloreArea(i),
         tipo: a.tipo,
-        poligono: calcolo.layouts[i].poligono,
-        ostacoli: calcolo.layouts[i].ostacoliLocali,
+        poligono: areeLocali[i].poligono,
+        ostacoli: areeLocali[i].ostacoli,
         pendenzaDeg: a.tipo === "falda" ? a.tilt : 0,
-        azimutDiscesa: calcolo.layouts[i].azimutEffettivo,
+        azimutDiscesa: azimutArea(a, areeLocali[i].poligono),
         piano: pianiUsati[i] || null,
       }));
-      if (manuale) {
-        // i blocchi con moduli fuori da ogni area fanno da "area" a se stessi nella vista 3D
-        const diBlocco = new Map();
-        for (const q of pm.analisi.moduli) {
-          let areaIdx = q.areaIdx;
-          if (areaIdx < 0) {
-            if (!diBlocco.has(q.blocco)) {
-              const b = pm.blocchi[q.blocco];
-              const contorno = ingombro(b, modulo, centro).contorno;
-              diBlocco.set(q.blocco, areeScena.length);
-              areeScena.push({
-                nome: `Blocco ${q.blocco + 1}`, colore: coloreArea(areeScena.length), tipo: b.tipo, poligono: contorno, ostacoli: [],
-                pendenzaDeg: b.tipo === "falda" ? b.tilt : 0, azimutDiscesa: b.az, piano: ril ? stimaPiano(ril, contorno, []) : null,
-              });
-            }
-            areaIdx = diBlocco.get(q.blocco);
+      // i blocchi con moduli fuori da ogni area fanno da "area" a se stessi nella vista 3D
+      const diBlocco = new Map();
+      for (const q of pm.analisi.moduli) {
+        let areaIdx = q.areaIdx;
+        if (areaIdx < 0) {
+          if (!diBlocco.has(q.blocco)) {
+            const b = pm.blocchi[q.blocco];
+            const contorno = ingombro(b, modulo, centro).contorno;
+            diBlocco.set(q.blocco, areeScena.length);
+            areeScena.push({
+              nome: `Blocco ${q.blocco + 1}`, colore: coloreArea(areeScena.length), tipo: b.tipo, poligono: contorno, ostacoli: [],
+              pendenzaDeg: b.tipo === "falda" ? b.tilt : 0, azimutDiscesa: b.az, piano: ril ? stimaPiano(ril, contorno, []) : null,
+            });
           }
-          pannelli.push({ cx: q.cx, cy: q.cy, az: q.az, tilt: q.tilt, portrait: q.portrait, areaIdx });
+          areaIdx = diBlocco.get(q.blocco);
         }
+        pannelli.push({ cx: q.cx, cy: q.cy, az: q.az, tilt: q.tilt, portrait: q.portrait, areaIdx });
       }
 
       if (ril) {
@@ -823,7 +765,7 @@ export default function RoofPlanner({
         pannelli,
         modulo: { l: modulo.lunghezzaM, w: modulo.larghezzaM },
       });
-      if (senzaRilievo) setAutoMsg({ tipo: "warn", testo: "Rilievo Google non disponibile per questo indirizzo: la vista 3D mostra solo le aree disegnate (quote stimate dall'altezza indicata), non l'intero edificio." });
+      if (senzaRilievo) setAvviso("Rilievo Google non disponibile per questo indirizzo: la vista 3D mostra solo le aree disegnate (quote stimate dall'altezza indicata), non l'intero edificio.");
     } catch (e) {
       setErrore(`Vista 3D non generata: ${e.message}`);
     } finally {
@@ -852,36 +794,26 @@ export default function RoofPlanner({
       const v1 = ref3d.current.cattura(null, 1100, 688);
       const v2 = null;
       const riepilogo = {
-        richiesti: richiesti,
-        posizionati: dist.posizionati,
-        capacita: dist.capacitaTotale,
-        manuale,
-        ripartizione: !manuale && aree.length > 1 ? ripartizione : null,
+        richiesti,
+        posizionati,
+        capacita: posizionati,
+        manuale: true,
+        ripartizione: null,
         rilievoReale: Boolean(rilievo),
-        kwp: dist.kwp,
-        kwpMassimi: dist.kwpMassimi,
+        kwp: kwpPosati,
+        kwpMassimi: kwpPosati,
         modulo: modulo.nome,
         moduloWp: modulo.wp,
         moduloDim: [Math.round(modulo.lunghezzaM * 1000), Math.round(modulo.larghezzaM * 1000)],
-        massimo: massimo && !manuale,
-        aree: manuale ? pm.blocchi.map((b, i) => {
+        massimo: false,
+        aree: pm.blocchi.map((b, i) => {
           const { larg, prof } = ingombro(b, modulo, centro);
           const n = contaModuli(b);
           return {
             nome: `Blocco ${i + 1} (${b.cols} × ${b.righe})`, tipo: b.tipo, tilt: b.tilt, orient: orientApp(b.az),
             disposizione: "sud", moduli: n, capacita: n, areaM2: Math.round(larg * prof), azimutEffettivo: Math.round(b.az),
           };
-        }) : aree.map((a, i) => ({
-          nome: a.nome,
-          tipo: a.tipo,
-          tilt: a.tilt,
-          orient: a.orient,
-          disposizione: a.disposizione,
-          moduli: dist.usati[i],
-          capacita: calcolo.layouts[i].capacita,
-          areaM2: Math.round(calcolo.layouts[i].areaNettaPiantaM2),
-          azimutEffettivo: Math.round(calcolo.layouts[i].azimutEffettivo),
-        })),
+        }),
       };
       aggiornaPosa({
         immagini: { pianta, v3d1: v1, v3d2: v2, firma: firmaAttuale, riepilogo, data: new Date().toISOString() },
@@ -904,12 +836,22 @@ export default function RoofPlanner({
 
   /* --------------------------------------------------------------- UI */
 
-  const sel = aree.find((a) => a.id === selezionata) || null;
+  const sel = pm.scelto ? null : aree.find((a) => a.id === selezionata) || null;
   const selIdx = sel ? aree.indexOf(sel) : -1;
-  const selLayout = selIdx >= 0 ? calcolo.layouts[selIdx] : null;
+  const selPianta = selIdx >= 0
+    ? Math.max(0, areaPoligono(areeLocali[selIdx].poligono) - areeLocali[selIdx].ostacoli.reduce((s, o) => s + areaPoligono(o), 0))
+    : 0;
+  const selReale = sel?.tipo === "falda" ? selPianta / Math.max(0.05, Math.cos((sel.tilt * Math.PI) / 180)) : selPianta;
   const immagini = posa?.immagini || null;
   const immaginiAttuali = immagini && immagini.firma === firmaAttuale;
-  const mancanti = dist.mancanti;
+  const limite = richiesti > 0;
+  const inPiu = limite ? Math.max(0, posizionati - richiesti) : 0;
+  const completo = limite && posizionati === richiesti;
+  const avvisiPosa = [
+    pm.analisi.sovrapposti > 0 && `${pm.analisi.sovrapposti} sovrapposti`,
+    pm.analisi.suOstacolo > 0 && `${pm.analisi.suOstacolo} sopra un ostacolo`,
+    pm.analisi.fuori > 0 && `${pm.analisi.fuori} fuori dalle aree (in giallo)`,
+  ].filter(Boolean);
 
   if (!MAPBOX_TOKEN) {
     return (
@@ -921,11 +863,157 @@ export default function RoofPlanner({
     );
   }
 
+  const contatore = (
+    <div className={`st-conta ${completo ? "ok" : ""} ${inPiu ? "oltre" : ""}`}>
+      <div className="st-conta-num">
+        <b>{posizionati}</b>
+        <span>{limite ? ` / ${richiesti}` : ""} moduli</span>
+        <em>{kwpPosati.toLocaleString("it-IT")} kWp</em>
+      </div>
+      <div className="st-barra"><i style={{ width: `${limite ? Math.min(100, (posizionati / richiesti) * 100) : 0}%` }} /></div>
+      <div className="st-stato">
+        {completo && <span>✓ Impianto completo</span>}
+        {inPiu > 0 && (
+          <>
+            <span>{inPiu === 1 ? "1 modulo" : `${inPiu} moduli`} in più</span>
+            <button type="button" className="st-link" onClick={pm.togliExtra}>Togli gli extra</button>
+          </>
+        )}
+        {limite && posizionati < richiesti && <span>{richiesti - posizionati === 1 ? "Manca 1 modulo" : `Mancano ${richiesti - posizionati} moduli`}</span>}
+        {!limite && <span>Nessuna taglia impostata</span>}
+        {posizionati > 0 && !completo && (
+          <button type="button" className="st-link" onClick={() => onAdeguaKwp(kwpPosati)}>Porta l&apos;impianto a {kwpPosati.toLocaleString("it-IT")} kWp</button>
+        )}
+      </div>
+      {avvisiPosa.length > 0 && <div className="st-avviso">Attenzione: {avvisiPosa.join(" · ")}.</div>}
+    </div>
+  );
+
+  const guida = modo ? (
+    <div className="st-guida">
+      <p>{modo === "area" ? "Clicca gli angoli dell'area." : "Clicca gli angoli dell'ostacolo."} Chiudi con doppio click o cliccando sul primo punto.</p>
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => chiudiBozzaRef.current()} disabled={bozza.length < 3}>Chiudi figura</button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBozza((b) => b.slice(0, -1))} disabled={!bozza.length}>↶ Punto</button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={annullaDisegno}>Annulla</button>
+    </div>
+  ) : pm.fase ? (
+    <div className="st-guida">
+      <p>
+        {pm.fase === 1 && "1/3 · Clicca dove va il primo modulo."}
+        {pm.fase === 2 && `2/3 · Muovi lungo la fila e clicca (${pm.anteprima?.cols || 1} moduli).`}
+        {pm.fase === 3 && `3/3 · Muovi avanti o indietro e clicca (${pm.anteprima ? contaModuli(pm.anteprima) : 0} moduli).`}
+      </p>
+      {pm.fase > 1 && <button type="button" className="btn btn-primary btn-sm" onClick={pm.termina}>✓ Termina</button>}
+      <button type="button" className="btn btn-ghost btn-sm" onClick={pm.interrompi}>Annulla</button>
+    </div>
+  ) : pm.togli ? (
+    <div className="st-guida">
+      <p>Clicca un modulo per toglierlo o rimetterlo.</p>
+      <button type="button" className="btn btn-primary btn-sm" onClick={() => pm.setTogli(false)}>✓ Fine</button>
+    </div>
+  ) : confermaCancella ? (
+    <div className="st-guida">
+      <p>Che cosa vuoi cancellare?</p>
+      {pm.blocchi.length > 0 && (
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => { pm.eliminaTutti(); setConfermaCancella(false); }}>Tutti i moduli</button>
+      )}
+      {aree.length > 0 && <button type="button" className="btn btn-primary btn-sm" onClick={cancellaTutteLeAree}>Aree e ostacoli</button>}
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfermaCancella(false)}>Annulla</button>
+    </div>
+  ) : !pm.scelto && !sel ? (
+    <p className="st-nota">
+      {!aree.length && !pm.blocchi.length
+        ? "Disegna l'area del tetto, poi premi Blocco: un clic per il primo modulo, uno per la fila, uno per le file."
+        : !pm.blocchi.length
+        ? "Premi Blocco: un clic per il primo modulo, uno per la fila, uno per le file."
+        : "Clicca un blocco per modificarlo, trascinalo per spostarlo."}
+    </p>
+  ) : null;
+
+  const pannelloArea = sel && (
+    <div className="st-scheda">
+      <div className="st-testa">
+        <input type="text" value={sel.nome} onChange={(e) => modificaArea(sel.id, { nome: e.target.value })} aria-label="Nome area" />
+        <Tasto piccolo icona="copia" titolo="Duplica l'area (copia parallela da trascinare)" onClick={() => duplicaArea(sel.id)} />
+        <Tasto piccolo icona="cestino" titolo="Elimina area" onClick={() => eliminaArea(sel.id)} />
+        <Tasto piccolo icona="ok" titolo="Fine modifiche" onClick={() => setSelezionata(null)} />
+      </div>
+      <div className="posa-seg st-seg">
+        <button type="button" className={sel.tipo === "piano" ? "on" : ""} onClick={() => sel.tipo !== "piano" && cambiaTipo(sel, "piano")}>Tetto piano</button>
+        <button type="button" className={sel.tipo === "falda" ? "on" : ""} onClick={() => sel.tipo !== "falda" && cambiaTipo(sel, "falda")}>Tetto a falda</button>
+      </div>
+      <div className="st-campi">
+        <label className="st-campo">
+          <span>{sel.tipo === "falda" ? "Pendenza °" : "Tilt moduli °"}</span>
+          <NumeroConferma value={sel.tilt} min={0} max={60} width="100%" onCommit={(v) => modificaArea(sel.id, { tilt: v })} />
+        </label>
+        <label className="st-campo" title="0 = Sud, +90 = Ovest, −90 = Est, ±180 = Nord">
+          <span>Verso ° (0 = Sud)</span>
+          <NumeroConferma value={sel.orient} min={-180} max={180} width="100%" onCommit={(v) => modificaArea(sel.id, { orient: v })} />
+        </label>
+      </div>
+      <details className="st-bussola">
+        <summary>Scegli il verso con la bussola</summary>
+        <OrientamentoDial value={String(sel.orient)} onChange={(v) => modificaArea(sel.id, { orient: Number(v) })} />
+      </details>
+      <button type="button" className={`btn btn-sm ${spostaAttivo ? "btn-primary" : "btn-ghost"} st-largo`} onClick={() => setSpostaAttivo((v) => !v)} disabled={Boolean(modo)}>
+        <Icona nome="sposta" size={15} /> {spostaAttivo ? "Trascina l'area sulla mappa" : "Sposta area"}
+      </button>
+      {spostaAttivo && (
+        <div className="st-croce">
+          {[["dietro", "su", 0, 0.5, "Nord"], ["sinistra", "sinistra", -0.5, 0, "Ovest"], ["destra", "destra", 0.5, 0, "Est"], ["avanti", "giu", 0, -0.5, "Sud"]].map(([k, icona, dx, dy, nome]) => (
+            <button key={k} type="button" className={`pm-${k}`} onClick={() => nudgeArea(sel.id, dx, dy)} aria-label={`Sposta a ${nome}`} title={`0,5 m a ${nome}`}>
+              <Icona nome={icona} size={16} />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="st-campi">
+        <label className="st-campo">
+          <span>Distanza della copia m</span>
+          <NumeroConferma value={distanzaCopiaM} min={0} max={30} step={0.1} width="100%" onCommit={setDistanzaCopiaM} />
+        </label>
+      </div>
+      <p className="st-nota">
+        {Math.round(selPianta)} m² in pianta{sel.tipo === "falda" ? ` (≈ ${Math.round(selReale)} m² sulla falda)` : ""} · {perArea[selIdx]} moduli
+        {(sel.ostacoli || []).length > 0 && (
+          <>
+            {" "}· {(sel.ostacoli || []).length} ostacol{(sel.ostacoli || []).length === 1 ? "o" : "i"}{" "}
+            <button type="button" className="st-link" onClick={() => rimuoviOstacoli(sel.id)}>rimuovi</button>
+          </>
+        )}
+      </p>
+      {rilievo && piani[selIdx] && (() => {
+        const pi = piani[selIdx];
+        const pend = Math.round(pi.pendenzaDeg);
+        const ver = orientApp(pi.azimutDiscesa);
+        const piatto = pi.pendenzaDeg < 4;
+        return (
+          <div className="posa-rilevato">
+            <span>
+              Dal rilievo: pendenza <strong>{pend}°</strong>
+              {piatto ? " (piana)" : <>, verso <strong>{ver}°</strong></>}
+              {pi.rms > 0.35 ? " · poco affidabile" : ""}.
+            </span>
+            {sel.tipo === "falda" && !piatto && (
+              <button
+                type="button" className="btn btn-ghost btn-sm"
+                onClick={() => modificaArea(sel.id, { tilt: Math.max(0, Math.min(60, pend)), orient: Math.max(-180, Math.min(180, ver)) })}
+              >
+                Usa valori rilevati
+              </button>
+            )}
+          </div>
+        );
+      })()}
+    </div>
+  );
+
   return (
     <div>
-      <div className="posa-modulo" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-end", margin: "10px 0", padding: 10, border: "1px solid var(--border)", borderRadius: 10 }}>
-        <div className="field" style={{ margin: 0 }}>
-          <label>Modulo fotovoltaico</label>
+      <div className="pw-testa">
+        <label className="st-campo pw-modulo">
+          <span>Modulo fotovoltaico</span>
           <select
             value={presetModulo}
             onChange={(e) => {
@@ -938,410 +1026,118 @@ export default function RoofPlanner({
             ))}
             <option value="custom">Personalizzato</option>
           </select>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label>Potenza (Wp)</label>
+        </label>
+        <label className="st-campo">
+          <span>Potenza Wp</span>
           <NumeroConferma value={modulo.wp} min={50} max={1000} step={5} width={80} onCommit={(v) => impostaModulo({ wp: v })} />
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label>Lato lungo (mm)</label>
+        </label>
+        <label className="st-campo">
+          <span>Lato lungo mm</span>
           <NumeroConferma value={Math.round(modulo.lunghezzaM * 1000)} min={500} max={3500} step={1} width={90} onCommit={(v) => impostaModulo({ lunghezzaM: v / 1000 })} />
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label>Lato corto (mm)</label>
+        </label>
+        <label className="st-campo">
+          <span>Lato corto mm</span>
           <NumeroConferma value={Math.round(modulo.larghezzaM * 1000)} min={300} max={2000} step={1} width={90} onCommit={(v) => impostaModulo({ larghezzaM: v / 1000 })} />
-        </div>
-        {!manuale && <label className="posa-check" style={{ margin: 0 }} title="Se attivo, la taglia dell'impianto non limita i moduli: se ne dispongono quanti ne entrano nelle aree">
-          <input type="checkbox" checked={massimo} onChange={(e) => aggiornaPosa({ massimo: e.target.checked })} />
-          Posiziona il massimo possibile (ignora la taglia richiesta)
-        </label>}
-        {!moduloDefault && (!massimo || manuale) && (
-          <span className="hint" style={{ margin: 0 }}>Con questo modulo servono {richiestiTaglia} moduli per {Number(kwpRichiesti) || 0} kWp.</span>
-        )}
+        </label>
+        {!moduloDefault && <span className="hint">Per {Number(kwpRichiesti) || 0} kWp servono {richiestiTaglia} moduli.</span>}
       </div>
 
-      <div className="posa-toolbar">
-        {!modo ? (
-          <>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => avviaDisegno("area")}>＋ Disegna area del tetto</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => avviaDisegno("ostacolo")} disabled={!aree.length}>
-              ＋ Ostacolo (lucernario, camino…)
-            </button>
-            {aree.length > 0 && !confermaCancella && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfermaCancella(true)} title="Elimina tutte le aree (e i loro ostacoli) inserite">
-                🗑 Cancella tutte le aree
-              </button>
-            )}
-            {aree.length > 0 && confermaCancella && (
-              <span className="posa-hint" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-                Eliminare tutte le {aree.length} aree?
-                <button type="button" className="btn btn-primary btn-sm" onClick={cancellaTutteLeAree}>Sì, cancella tutto</button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfermaCancella(false)}>No</button>
-              </span>
-            )}
-          </>
-        ) : (
-          <>
-            <span className="posa-hint">
-              {modo === "area" ? "Clicca gli angoli dell'area." : "Clicca gli angoli dell'ostacolo."} Chiudi con doppio click o cliccando sul primo punto.
-            </span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBozza((b) => b.slice(0, -1))} disabled={!bozza.length}>↶ Annulla ultimo punto</button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => chiudiBozzaRef.current()} disabled={bozza.length < 3}>Chiudi figura</button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={annullaDisegno}>Annulla</button>
-          </>
-        )}
-      </div>
+      {errore && <div className="error-box" style={{ marginBottom: 8 }}>{errore}</div>}
 
-      {errore && <div className="error-box" style={{ marginTop: 8 }}>{errore}</div>}
-
-      {errore && <div className="error-box" style={{ marginTop: 8 }}>{errore}</div>}
-
-      <div className="pm-modalita">
-        <span className="pm-titolo">Posizionamento dei moduli</span>
-        <div className="posa-seg">
-          <button type="button" className={!manuale ? "on" : ""} onClick={() => aggiornaPosa({ modalita: "auto" })}>Automatico nelle aree</button>
-          <button type="button" className={manuale ? "on" : ""} onClick={() => aggiornaPosa({ modalita: "manuale", parametri: parametriIniziali(posa?.parametri, modulo, centro.lat, tiltForm) })}>Posiziona i moduli a mano</button>
-        </div>
-      </div>
-      {manuale && <ParametriPosa pm={pm} disabilitato={!mapPronta || Boolean(modo)} />}
-
-      {manuale ? (
-        <>
-          <div className="posa-summary">
-            <div>
-              <div className="posa-num">{dist.posizionati}<span> / {richiesti}</span></div>
-              <div className="posa-lab">moduli posizionati / richiesti</div>
-            </div>
-            <div>
-              <div className="posa-num">{dist.kwp}<span> kWp</span></div>
-              <div className="posa-lab">potenza posata</div>
-            </div>
-            <div>
-              <div className="posa-num">{pm.blocchi.length}</div>
-              <div className="posa-lab">blocchi · {aree.length === 1 ? "1 area disegnata" : `${aree.length} aree disegnate`}</div>
-            </div>
-          </div>
-          {dist.posizionati > 0 && dist.posizionati !== richiesti && (
-            <div className="info-box" style={{ marginTop: 10 }}>
-              {dist.posizionati < richiesti
-                ? <>Mancano <strong>{richiesti - dist.posizionati}</strong> moduli rispetto a quelli richiesti.</>
-                : <>Ci sono <strong>{dist.posizionati - richiesti}</strong> moduli in più di quelli richiesti.</>}{" "}
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAdeguaKwp(dist.kwp)}>Imposta taglia a {dist.kwp} kWp</button>
+      <div className="pw-corpo">
+        <div className="posa-mapwrap">
+          <div ref={containerRef} className="posa-map" />
+          {daConfigurare && (
+            <div className="posa-chooser">
+              <div className="posa-chooser-box">
+                <h4>Che tipo di tetto è quest&apos;area?</h4>
+                <p>I moduli cambiano: su un tetto piano sono inclinati su file distanziate, su una falda seguono la pendenza.</p>
+                <div className="posa-chooser-btns">
+                  <button type="button" className="btn btn-primary" onClick={() => creaArea("piano")}>Tetto piano</button>
+                  <button type="button" className="btn btn-primary" onClick={() => creaArea("falda")}>Tetto a falda</button>
+                </div>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDaConfigurare(null)}>Annulla</button>
+              </div>
             </div>
           )}
-          {(pm.analisi.sovrapposti > 0 || pm.analisi.suOstacolo > 0 || pm.analisi.fuori > 0) && (
-            <div className="error-box" style={{ marginTop: 8 }}>
-              {[
-                pm.analisi.sovrapposti > 0 && `${pm.analisi.sovrapposti} moduli sovrapposti tra blocchi`,
-                pm.analisi.suOstacolo > 0 && `${pm.analisi.suOstacolo} moduli sopra un ostacolo`,
-                pm.analisi.fuori > 0 && `${pm.analisi.fuori} moduli fuori dalle aree disegnate (in giallo)`,
-              ].filter(Boolean).join(" · ")}.
+          <div className="posa-legend">
+            <span><i style={{ background: "#1e3a8a" }} /> moduli</span>
+            <span><i style={{ background: "#f59e0b" }} /> fuori area</span>
+            <span><i style={{ background: "#dc2626" }} /> sovrapposti</span>
+            <span><i style={{ background: "#fbbf24" }} /> area</span>
+            <span><i style={{ background: "#ef4444" }} /> ostacolo</span>
+          </div>
+        </div>
+
+        <aside className="pw-strumenti" aria-label="Strumenti di posa">
+          {contatore}
+
+          <div className="st-gruppo">
+            <div className="st-etichetta">Tetto</div>
+            <div className="st-tasti">
+              <Tasto icona="area" testo="Area" titolo="Disegna l'area del tetto" attivo={modo === "area"} disabled={!mapPronta} onClick={() => (modo === "area" ? annullaDisegno() : avviaDisegno("area"))} />
+              <Tasto icona="ostacolo" testo="Ostacolo" titolo="Disegna un ostacolo (lucernario, camino…)" attivo={modo === "ostacolo"} disabled={!aree.length} onClick={() => (modo === "ostacolo" ? annullaDisegno() : avviaDisegno("ostacolo"))} />
+              <Tasto icona="sole" testo="Sole" titolo={irraggiamento ? "Nascondi l'irradiazione solare" : "Mostra l'irradiazione solare"} attivo={irraggiamento} aria-pressed={irraggiamento} disabled={!mapPronta} onClick={() => setIrraggiamento((v) => !v)} />
+              <Tasto icona="rilievo" testo="Rilievo" titolo={!rilievo ? "Carica il rilievo reale (foto e quote Google)" : fotoGoogle ? "Nascondi la foto Google" : "Mostra la foto Google"} attivo={Boolean(rilievo) && fotoGoogle} disabled={Boolean(lavoro)} onClick={() => (rilievo ? setFotoGoogle((v) => !v) : caricaRilievo())} />
+            </div>
+          </div>
+          <div className="st-gruppo">
+            <div className="st-etichetta">Moduli</div>
+            <div className="st-tasti">
+              <Tasto
+                icona="pannello" testo="Blocco" attivo={Boolean(pm.fase)}
+                titolo={pm.rimasti < 1 ? "Impianto completo: non si aggiungono altri moduli" : "Posiziona un blocco di moduli"}
+                disabled={!mapPronta || (!pm.fase && pm.rimasti < 1)} onClick={avviaBlocco}
+              />
+              <Tasto icona="togli" testo="Togli" titolo="Togli o rimetti singoli moduli" attivo={pm.togli} disabled={!pm.blocchi.length} onClick={() => { annullaDisegno(); pm.interrompi(); pm.setTogli((v) => !v); }} />
+              <Tasto icona="annulla" testo="Annulla" titolo="Annulla l'ultima modifica ai moduli" disabled={!pm.storia.length} onClick={pm.annullaUltima} />
+              <Tasto icona="cestino" testo="Cancella" titolo="Cancella tutti i moduli o tutte le aree" attivo={confermaCancella} disabled={!pm.blocchi.length && !aree.length} onClick={() => { annullaDisegno(); pm.interrompi(); pm.setTogli(false); setConfermaCancella((v) => !v); }} />
+            </div>
+          </div>
+
+          {guida}
+          <ComandiBlocco pm={pm} />
+          {pannelloArea}
+          {!sel && <ParametriPosa pm={pm} />}
+
+          {(aree.length > 0 || pm.blocchi.length > 0) && (
+            <div className="posa-areas st-elenco">
+              {pm.blocchi.map((x, k) => (
+                <button key={x.id} type="button" className={`posa-area-chip ${x.id === pm.selezionato ? "active" : ""}`} onClick={() => { setSelezionata(null); pm.setSelezionato(x.id === pm.selezionato ? null : x.id); }}>
+                  <strong>Blocco {k + 1}</strong> · {contaModuli(x)}
+                </button>
+              ))}
+              {aree.map((a, i) => (
+                <button key={a.id} type="button" className={`posa-area-chip ${a.id === selezionata ? "active" : ""}`} onClick={() => { pm.setSelezionato(null); setSelezionata(a.id === selezionata ? null : a.id); }}>
+                  <i style={{ background: coloreArea(i) }} />
+                  <strong>{a.nome}</strong> · {a.tipo === "piano" ? "piano" : "falda"} · {perArea[i]}
+                </button>
+              ))}
             </div>
           )}
-        </>
-      ) : (
-        <>
-      <div className="posa-summary">
-        <div>
-          <div className="posa-num">
-            {dist.posizionati}
-            <span> / {richiesti}</span>
-          </div>
-          <div className="posa-lab">moduli posizionati / richiesti ({dist.kwp} kWp)</div>
-        </div>
-        <div>
-          <div className="posa-num">{dist.capacitaTotale}</div>
-          <div className="posa-lab">capacità massima delle aree ({dist.kwpMassimi} kWp)</div>
-        </div>
-        <div>
-          <div className="posa-num">{aree.length}</div>
-          <div className="posa-lab">aree disegnate</div>
-        </div>
+        </aside>
       </div>
-
-      {aree.length > 0 && mancanti > 0 && (
-        <div className="info-box" style={{ marginTop: 10 }}>
-          Nelle aree disegnate entrano al massimo <strong>{dist.capacitaTotale}</strong> moduli ({dist.kwpMassimi} kWp): ne mancano <strong>{mancanti}</strong> rispetto a quelli richiesti.
-          Puoi disegnare altre aree oppure adeguare la taglia dell&apos;impianto.{" "}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAdeguaKwp(dist.kwpMassimi)}>
-            Imposta taglia a {dist.kwpMassimi} kWp
-          </button>
-        </div>
-      )}
-
-        </>
-      )}
-
-      <div className="posa-rilievo">
-        {!rilievo ? (
-          <>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={caricaRilievo} disabled={Boolean(lavoro)}>
-              ⛰ Carica rilievo reale (foto e quote Google)
-            </button>
-            <span className="hint" style={{ margin: 0 }}>
-              Il rilievo di tetti, alberi ed edifici vicini viene scaricato in automatico quando serve (vista 3D).
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="posa-rilievo-ok">
-              Rilievo Google attivo{rilievo.qualita ? ` · qualità ${rilievo.qualita}` : ""}{rilievo.data ? ` · rilievo del ${rilievo.data}` : ""}
-            </span>
-            <label className="posa-check" style={{ margin: 0 }}>
-              <input type="checkbox" checked={fotoGoogle} onChange={(e) => setFotoGoogle(e.target.checked)} />
-              Mostra la foto Google sulla mappa
-            </label>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRilievo(null); setScena3d(null); setAutoMsg(null); }}>
-              Rimuovi rilievo
-            </button>
-            {!rilievo.georefEsatta && (
-              <span className="hint" style={{ color: "var(--warn, #b45309)", margin: 0 }}>
-                Georeferenziazione approssimata: la foto potrebbe non coincidere perfettamente con la mappa.
-              </span>
-            )}
-          </>
-        )}
-      </div>
-      {rilievoErr && <div className="error-box" style={{ marginTop: 8 }}>{rilievoErr}</div>}
-      {autoMsg && (
-        <div className={autoMsg.tipo === "ok" ? "info-box" : "error-box"} style={{ marginTop: 8 }}>{autoMsg.testo}</div>
-      )}
-
-      {!manuale && aree.length > 1 && (
-        <div className="posa-ripartizione">
-          <div className="posa-ripartizione-titolo">Come distribuire i {richiesti} moduli tra le {aree.length} aree</div>
-          <label className={`posa-radio ${ripartizione === "sequenziale" ? "on" : ""}`}>
-            <input type="radio" name="ripartizione" checked={ripartizione === "sequenziale"} onChange={() => aggiornaPosa({ ripartizione: "sequenziale" })} />
-            <span>
-              <strong>In ordine</strong> — la prima area si riempie, la seconda prende il resto
-            </span>
-          </label>
-          <label className={`posa-radio ${ripartizione === "uniforme" ? "on" : ""}`}>
-            <input type="radio" name="ripartizione" checked={ripartizione === "uniforme"} onChange={() => aggiornaPosa({ ripartizione: "uniforme" })} />
-            <span>
-              <strong>Uniforme</strong> — stessa quantità su ogni area (es. metà e metà), nei limiti della capacità di ciascuna
-            </span>
-          </label>
-        </div>
-      )}
 
       <Irraggiamento
         attivo={irraggiamento} onAttivo={setIrraggiamento} mapRef={mapRef} mapPronta={mapPronta} centro={centro}
-        aree={aree} areeLocali={areeLocali} perditePct={perditePct} manuale={manuale}
+        aree={aree} areeLocali={areeLocali} perditePct={perditePct}
       />
 
-      <div className="posa-mapwrap">
-        <div ref={containerRef} className="posa-map" />
-        {daConfigurare && (
-          <div className="posa-chooser">
-            <div className="posa-chooser-box">
-              <h4>Che tipo di tetto è quest&apos;area?</h4>
-              <p>La disposizione dei moduli cambia: su un tetto piano i moduli sono inclinati su file distanziate, su una falda seguono la pendenza.</p>
-              <div className="posa-chooser-btns">
-                <button type="button" className="btn btn-primary" onClick={() => creaArea("piano")}>Tetto piano</button>
-                <button type="button" className="btn btn-primary" onClick={() => creaArea("falda")}>Tetto a falda</button>
-              </div>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDaConfigurare(null)}>Annulla</button>
-            </div>
-          </div>
-        )}
-        <div className="posa-legend">
-          <span><i style={{ background: "#1e3a8a" }} /> moduli posizionati</span>
-          {manuale ? (
-            <>
-              <span><i style={{ background: "#f59e0b" }} /> fuori area</span>
-              <span><i style={{ background: "#dc2626" }} /> sovrapposti</span>
-            </>
-          ) : (
-            <span><i style={{ background: "#93c5fd" }} /> capacità non usata</span>
-          )}
-          <span><i style={{ background: "#fbbf24" }} /> area</span>
-          <span><i style={{ background: "#ef4444" }} /> ostacolo</span>
-        </div>
-      </div>
-
-      {manuale && <BarraBlocchi pm={pm} />}
-
-      {aree.length > 0 && (
-        <div className="posa-areas">
-          {aree.map((a, i) => (
-            <button
-              key={a.id}
-              type="button"
-              className={`posa-area-chip ${a.id === selezionata ? "active" : ""}`}
-              onClick={() => { pm.setSelezionato(null); setSelezionata(a.id === selezionata ? null : a.id); }}
-            >
-              <i style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: coloreArea(i), marginRight: 6 }} />
-              {!manuale && aree.length > 1 && ripartizione === "sequenziale" ? `${i + 1}. ` : ""}<strong>{a.nome}</strong> · {a.tipo === "piano" ? "piano" : "falda"} · {manuale ? `${dist.usati[i]} moduli` : `${dist.usati[i]}/${calcolo.layouts[i].capacita} moduli`}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {sel && selLayout && (
-        <div className="posa-edit">
-          <div className="posa-edit-head">
-            <input
-              type="text"
-              value={sel.nome}
-              onChange={(e) => modificaArea(sel.id, { nome: e.target.value })}
-              aria-label="Nome area"
-            />
-            <div className="posa-seg">
-              <button type="button" className={sel.tipo === "piano" ? "on" : ""} onClick={() => sel.tipo !== "piano" && cambiaTipo(sel, "piano")}>Tetto piano</button>
-              <button type="button" className={sel.tipo === "falda" ? "on" : ""} onClick={() => sel.tipo !== "falda" && cambiaTipo(sel, "falda")}>Tetto a falda</button>
-            </div>
-            {!manuale && aree.length > 1 && (
-              <div className="posa-order" title="Ordine di riempimento (conta con la ripartizione «In ordine»)">
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => spostaArea(sel.id, -1)} disabled={selIdx === 0} aria-label="Sposta prima">▲</button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => spostaArea(sel.id, 1)} disabled={selIdx === aree.length - 1} aria-label="Sposta dopo">▼</button>
-              </div>
-            )}
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => duplicaArea(sel.id)} title="Crea una copia identica, parallela e a 1 m di distanza, da trascinare dove serve (utile per disegnare stringhe uguali)">
-              ⧉ Duplica falda
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => eliminaArea(sel.id)}>Elimina area</button>
-          </div>
-          <div className="posa-move" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "8px 0" }}>
-            <button type="button" className={`btn btn-sm ${spostaAttivo ? "btn-primary" : "btn-ghost"}`} onClick={() => setSpostaAttivo((v) => !v)} disabled={Boolean(modo)}>
-              ✥ {spostaAttivo ? "Spostamento attivo" : "Sposta area"}
-            </button>
-            <span className="hint" style={{ margin: 0 }}>
-              {spostaAttivo ? "Trascina l'area sulla mappa, oppure usa le frecce (0,5 m a ogni click)." : "Attivalo per trascinare l'area sulla mappa."}
+      {rilievo && (
+        <div className="posa-rilievo">
+          <span className="posa-rilievo-ok">
+            Rilievo Google attivo{rilievo.qualita ? ` · qualità ${rilievo.qualita}` : ""}{rilievo.data ? ` · rilievo del ${rilievo.data}` : ""}
+          </span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setRilievo(null); setScena3d(null); setAvviso(""); }}>Rimuovi rilievo</button>
+          {!rilievo.georefEsatta && (
+            <span className="hint" style={{ color: "var(--warn, #b45309)", margin: 0 }}>
+              Georeferenziazione approssimata: la foto potrebbe non coincidere perfettamente con la mappa.
             </span>
-            <span className="hint" style={{ margin: 0, display: "inline-flex", gap: 4, alignItems: "center" }}>
-              Distanza della copia (m)
-              <NumeroConferma value={distanzaCopiaM} min={0} max={30} step={0.1} width={64} onCommit={setDistanzaCopiaM} />
-            </span>
-            <span style={{ display: "inline-flex", gap: 4 }}>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => nudgeArea(sel.id, -0.5, 0)} aria-label="Sposta a Ovest">◀</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => nudgeArea(sel.id, 0, 0.5)} aria-label="Sposta a Nord">▲</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => nudgeArea(sel.id, 0, -0.5)} aria-label="Sposta a Sud">▼</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => nudgeArea(sel.id, 0.5, 0)} aria-label="Sposta a Est">▶</button>
-            </span>
-          </div>
-
-          <div className="posa-edit-grid">
-            <div>
-              {!manuale && sel.tipo === "piano" && (
-                <div className="field">
-                  <label>Disposizione dei moduli</label>
-                  <select
-                    value={sel.disposizione}
-                    onChange={(e) =>
-                      modificaArea(sel.id, {
-                        disposizione: e.target.value,
-                        tilt: e.target.value === "estovest" ? POSA_DEFAULT.tiltPianoEstOvest : POSA_DEFAULT.tiltPianoSud,
-                      })
-                    }
-                  >
-                    <option value="sud">File inclinate verso l&apos;orientamento (es. Sud)</option>
-                    <option value="estovest">Est-Ovest a coppie (più moduli, inclinazione bassa)</option>
-                  </select>
-                </div>
-              )}
-              <div className="field">
-                <label>{sel.tipo === "piano" ? "Inclinazione dei moduli (°)" : "Pendenza della falda (°)"}</label>
-                <input
-                  type="number" min="0" max="60" step="1" value={sel.tilt}
-                  onChange={(e) => modificaArea(sel.id, { tilt: Math.max(0, Math.min(60, Number(e.target.value) || 0)) })}
-                />
-                {!manuale && sel.tipo === "piano" && sel.disposizione !== "estovest" && selLayout.interfilaM !== null && (
-                  <p className="hint">Distanza tra le file per non farsi ombra (solstizio d&apos;inverno): {selLayout.interfilaM.toFixed(2).replace(".", ",")} m.</p>
-                )}
-              </div>
-              {!manuale && (<>
-              <div className="field">
-                <label>Posa dei moduli</label>
-                <select value={sel.orientamentoModulo} onChange={(e) => modificaArea(sel.id, { orientamentoModulo: e.target.value })}>
-                  <option value="auto">Automatica (la più capiente)</option>
-                  <option value="verticale">Verticale</option>
-                  <option value="orizzontale">Orizzontale</option>
-                </select>
-                {selLayout.capacita > 0 && <p className="hint">In uso: {selLayout.orientamentoModulo}.</p>}
-              </div>
-              <div className="field">
-                <label>Distanza dai bordi (m)</label>
-                <input
-                  type="number" min="0" max="5" step="0.1" value={sel.margine}
-                  onChange={(e) => modificaArea(sel.id, { margine: Math.max(0, Math.min(5, Number(e.target.value) || 0)) })}
-                />
-              </div>
-              <label className="posa-check">
-                <input type="checkbox" checked={sel.allinea !== false} onChange={(e) => modificaArea(sel.id, { allinea: e.target.checked })} />
-                Allinea i moduli ai lati dell&apos;edificio
-              </label>
-              {sel.tipo === "falda" && (
-                <label className="posa-check" title="Negli spazi che la griglia lascia liberi (bordi, attorno agli ostacoli) si posano moduli ruotati di 90° per contenerne il più possibile">
-                  <input type="checkbox" checked={sel.riempiResti !== false} onChange={(e) => modificaArea(sel.id, { riempiResti: e.target.checked })} />
-                  Riempi gli spazi residui con moduli ruotati (più moduli)
-                </label>
-              )}
-              </>)}
-            </div>
-            <div>
-              <div className="field" style={{ marginBottom: 4 }}>
-                <label>
-                  {sel.tipo === "falda"
-                    ? "Verso cui è rivolta la falda"
-                    : sel.disposizione === "estovest"
-                    ? "Rotazione di riferimento (0 = file Est-Ovest)"
-                    : "Verso cui sono rivolti i moduli"}
-                </label>
-                <input
-                  type="number" min="-180" max="180" step="1" value={sel.orient}
-                  onChange={(e) => modificaArea(sel.id, { orient: Math.max(-180, Math.min(180, Number(e.target.value) || 0)) })}
-                />
-                <p className="hint">0 = Sud, +90 = Ovest, −90 = Est, ±180 = Nord.</p>
-              </div>
-              <OrientamentoDial value={String(sel.orient)} onChange={(v) => modificaArea(sel.id, { orient: Number(v) })} />
-            </div>
-          </div>
-
-          <p className="hint" style={{ marginTop: 6 }}>
-            Superficie {Math.round(selLayout.areaNettaPiantaM2)} m² in pianta
-            {sel.tipo === "falda" ? ` (≈ ${Math.round(selLayout.areaRealeM2)} m² sulla falda)` : ""}
-            {manuale ? "." : ` · capacità ${selLayout.capacita} moduli · orientamento effettivo ${orientApp(selLayout.azimutEffettivo)}° (0 = Sud).`}
-            {(sel.ostacoli || []).length > 0 && (
-              <>
-                {" "}· {(sel.ostacoli || []).length} ostacol{(sel.ostacoli || []).length === 1 ? "o" : "i"}{" "}
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => rimuoviOstacoli(sel.id)}>rimuovi</button>
-              </>
-            )}
-          </p>
-          {rilievo && piani[selIdx] && (() => {
-            const pi = piani[selIdx];
-            const pend = Math.round(pi.pendenzaDeg);
-            const ver = orientApp(pi.azimutDiscesa);
-            const piatto = pi.pendenzaDeg < 4;
-            return (
-              <div className="posa-rilevato">
-                <span>
-                  Dal rilievo Google: pendenza <strong>{pend}°</strong>
-                  {piatto ? " (copertura praticamente piana)" : <>, falda rivolta a <strong>{ver}°</strong> (0 = Sud)</>}
-                  {pi.rms > 0.35 ? " · superficie irregolare, valore poco affidabile" : ""}.
-                </span>
-                {sel.tipo === "falda" && !piatto && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => modificaArea(sel.id, { tilt: Math.max(0, Math.min(60, pend)), orient: Math.max(-180, Math.min(180, ver)) })}
-                  >
-                    Usa valori rilevati
-                  </button>
-                )}
-                {sel.tipo === "falda" && piatto && <span className="hint" style={{ margin: 0 }}>Sembra un tetto piano: valuta di cambiare il tipo.</span>}
-                {sel.tipo === "piano" && !piatto && <span className="hint" style={{ margin: 0 }}>Sembra una falda: valuta di cambiare il tipo.</span>}
-              </div>
-            );
-          })()}
-          {!manuale && diffGradi(orientApp(selLayout.azimutEffettivo), orientForm) > 5 && sel.tipo !== "falda" && sel.disposizione !== "estovest" && (
-            <p className="hint" style={{ color: "var(--warn, #b45309)" }}>
-              Attenzione: l&apos;orientamento di posa differisce da quello usato per calcolare la produzione ({orientForm}°): la stima PVGIS resta riferita a quel valore.
-            </p>
           )}
         </div>
       )}
+      {rilievoErr && <div className="error-box" style={{ marginTop: 8 }}>{rilievoErr}</div>}
+      {avviso && <div className="error-box" style={{ marginTop: 8 }}>{avviso}</div>}
 
       <div className="posa-3d-head">
         <div className="field" style={{ margin: 0 }}>
@@ -1352,11 +1148,11 @@ export default function RoofPlanner({
             style={{ maxWidth: 120 }}
           />
         </div>
-        <button type="button" className="btn btn-primary" onClick={generaVista3d} disabled={!dist.posizionati || !mapPronta || Boolean(lavoro)}>
+        <button type="button" className="btn btn-primary" onClick={generaVista3d} disabled={!posizionati || !mapPronta || Boolean(lavoro)}>
           {scena3d ? "Aggiorna vista 3D" : "Genera vista 3D dell'edificio"}
         </button>
       </div>
-      {!dist.posizionati && <p className="hint">{manuale ? "Posiziona almeno un blocco di moduli per generare la vista 3D." : "Disegna almeno un'area del tetto per vedere la disposizione dei moduli e generare la vista 3D."}</p>}
+      {!posizionati && <p className="hint">Posiziona almeno un blocco di moduli per generare la vista 3D.</p>}
       {lavoro && <p className="hint">{lavoro}</p>}
 
       {scena3d && (

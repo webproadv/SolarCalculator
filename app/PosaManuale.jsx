@@ -4,12 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { lngLatToLocale, localeToLngLat, puntoInPoligono, POSA_DEFAULT } from "../lib/roofLayout";
 import {
   assi, misure, filaProposta, moduliBlocco, contaModuli, ingombro, trasla, ruota, estendi, replica, alterna,
-  filaDaPunti, fileDaPunto, azimutDeiLati, analizzaBlocchi,
+  filaDaPunti, fileDaPunto, azimutDeiLati, analizzaBlocchi, entro, centriModuli,
 } from "../lib/blocchi";
+import Icona, { Tasto } from "./Icone";
 
-// "Posiziona i moduli a mano": il commerciale piazza i moduli sul tetto a blocchi.
+// Posa dei moduli a mano: il commerciale piazza i moduli sul tetto a blocchi.
 //   1° clic: primo modulo · 2° clic: lunghezza e direzione della fila · 3° clic: numero di file.
 // Il blocco poi si trascina, si allarga con le maniglie "+", si replica, si ruota.
+// Non si posano mai più moduli di quelli richiesti dalla taglia dell'impianto (`massimo`).
 // Blocchi e parametri stanno in `posa.blocchi` e `posa.parametri`.
 
 export const LAYER_MANUALE = ["man-fill", "man-line", "man-ante-fill", "man-ante-line", "man-bordo", "man-maniglie", "man-maniglie-testo"];
@@ -39,7 +41,7 @@ export function parametriIniziali(salvati, modulo, latitudine, tiltForm) {
 
 const soloParametri = (b) => ({ tipo: b.tipo, portrait: b.portrait, gapM: b.gapM, filaM: b.filaM, tilt: b.tilt });
 
-export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree, areeLocali, posa, posaRef, onPosaChange, azPreferito, tiltForm, disegnoInCorso }) {
+export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree, areeLocali, posa, posaRef, onPosaChange, azPreferito, tiltForm, disegnoInCorso, massimo }) {
   const blocchi = useMemo(() => posa?.blocchi || [], [posa?.blocchi]);
   const parametri = useMemo(
     () => parametriIniziali(posa?.parametri, modulo, centro.lat, tiltForm),
@@ -69,7 +71,10 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
     onPosaChange(prossima);
   };
   const blocchiOra = () => posaRef.current?.blocchi || [];
-  const ricorda = () => setStoria((s) => [...s.slice(-MAX_STORIA + 1), blocchiOra()]);
+  const ricorda = () => {
+    const ora = blocchiOra(); // letto subito: React può eseguire l'aggiornamento dopo la modifica
+    setStoria((s) => [...s.slice(-MAX_STORIA + 1), ora]);
+  };
   const scrivi = (lista) => salva({ blocchi: lista });
   const modifica = (id, fn) => {
     const prima = blocchiOra().find((b) => b.id === id);
@@ -86,7 +91,34 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
     p0Ref.current = null;
     filaRef.current = null;
   }
+  // moduli ancora posabili, senza contare il blocco `senzaId`
+  const tetto = massimo > 0 ? massimo : Infinity;
+  const liberi = (senzaId) => tetto - blocchiOra().filter((b) => b.id !== senzaId).reduce((s, b) => s + contaModuli(b), 0);
+  const centri = (b) => centriModuli(b, modulo, centro);
+  // allargamento di un blocco: i moduli già posati restano, se ne aggiungono solo finché c'è posto
+  function allarga(b, lato, n, base = b) {
+    const nuovo = estendi(base, lato, n, modulo, centro);
+    if (n <= 0 || nuovo === base) return nuovo;
+    const limitato = entro(nuovo, Math.max(contaModuli(base), liberi(b.id)), modulo, centro, { protetti: centri(base) });
+    return contaModuli(limitato) > contaModuli(base) ? limitato : base;
+  }
+  // toglie dagli ultimi blocchi i moduli oltre la taglia
+  function togliExtra() {
+    let lista = blocchiOra();
+    let eccesso = -liberi();
+    if (eccesso <= 0) return;
+    ricorda();
+    for (let i = lista.length - 1; i >= 0 && eccesso > 0; i--) {
+      const n = contaModuli(lista[i]);
+      const ridotto = entro(lista[i], Math.max(0, n - eccesso), modulo, centro);
+      eccesso -= n - (ridotto ? contaModuli(ridotto) : 0);
+      lista = lista.map((b, k) => (k === i ? ridotto : b)).filter(Boolean);
+    }
+    scrivi(lista);
+    setSelezionato(null);
+  }
   function avvia() {
+    if (liberi() < 1) return;
     interrompi();
     setSelezionato(null);
     setTogli(false);
@@ -136,12 +168,14 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
   }
   function replicaBlocco(lato, distanzaM) {
     if (!scelto) return;
-    const copia = { ...replica(scelto, lato, distanzaM, modulo, centro), id: nuovoId() };
+    if (liberi() < 1) return;
+    const limitata = entro(replica(scelto, lato, distanzaM, modulo, centro), liberi(), modulo, centro, { vicinoA: centri(scelto) });
+    const copia = { ...limitata, id: nuovoId() };
     ricorda();
     scrivi([...blocchiOra(), copia]);
     setSelezionato(copia.id); // così un altro clic continua la serie
   }
-  const estendiBlocco = (lato, n) => scelto && modifica(scelto.id, (b) => estendi(b, lato, n, modulo, centro));
+  const estendiBlocco = (lato, n) => scelto && modifica(scelto.id, (b) => allarga(b, lato, n));
   const ruotaBlocco = (gradi) => scelto && modifica(scelto.id, (b) => ruota(b, gradi, modulo, centro));
   const spostaBlocco = (dx, dy) => scelto && modifica(scelto.id, (b) => trasla(b, dx, dy, centro));
 
@@ -190,9 +224,11 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
       const area = areeLocali.findIndex((a) => puntoInPoligono(p0Ref.current, a.poligono));
       // su falda si guarda verso dove scende la falda, sul piano verso l'orientamento del preventivo
       const pref = parametri.tipo === "falda" && aree[area] ? 180 + aree[area].orient : azPreferito;
-      return filaDaPunti(p0Ref.current, p, parametri, modulo, centro, pref, lati);
+      const fila = filaDaPunti(p0Ref.current, p, parametri, modulo, centro, pref, lati);
+      return entro(fila, liberi(), modulo, centro, { vicinoA: [p0Ref.current] });
     }
-    return fileDaPunto(filaRef.current, p, modulo, centro);
+    const file = fileDaPunto(filaRef.current, p, modulo, centro);
+    return entro(file, liberi(), modulo, centro, { protetti: centri(filaRef.current) });
   }
 
   // true = il clic è stato usato dalla posa manuale
@@ -208,6 +244,8 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
     }
     if (fase === 2) {
       filaRef.current = costruisci(p);
+      // impianto già completo con questa fila: il blocco si fissa subito
+      if (contaModuli(filaRef.current) >= liberi()) { fissa(filaRef.current); return true; }
       setAnteprima(filaRef.current);
       setFase(3);
       return true;
@@ -220,7 +258,7 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
     if (togli) {
       if (sotto) {
         setSelezionato(sotto.blocco.id);
-        modifica(sotto.blocco.id, (b) => alterna(b, sotto.mod.r, sotto.mod.c));
+        if (!sotto.mod.escluso || liberi() >= 1) modifica(sotto.blocco.id, (b) => alterna(b, sotto.mod.r, sotto.mod.c));
       }
       return true;
     }
@@ -250,7 +288,7 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
     const t = trascinaRef.current;
     if (t) {
       if (!t.mosso && Math.hypot(e.point.x - t.px.x, e.point.y - t.px.y) < 4) return;
-      if (!t.mosso) { ricorda(); t.mosso = true; }
+      t.mosso = true;
       const p = locale(e);
       const dx = p.x - t.start.x;
       const dy = p.y - t.start.y;
@@ -262,8 +300,14 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
         const v = orizzontale ? u : d;
         const verso = t.lato === "destra" || t.lato === "dietro" ? 1 : -1;
         const n = Math.round(((dx * v.x + dy * v.y) * verso) / (orizzontale ? m.passoU : m.passoV));
-        nuovo = estendi(t.orig, t.lato, n, modulo, centro);
+        nuovo = allarga(t.orig, t.lato, n);
       } else nuovo = trasla(t.orig, dx, dy, centro);
+      // nella cronologia entra solo un gesto che cambia davvero qualcosa
+      if (!t.registrato) {
+        if (nuovo === t.orig) return;
+        ricorda();
+        t.registrato = true;
+      }
       scrivi(blocchiOra().map((b) => (b.id === t.id ? nuovo : b)));
       return;
     }
@@ -281,7 +325,7 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
       ignoraClickRef.current = true;
       setTimeout(() => { ignoraClickRef.current = false; }, 350);
     }
-    if (!t.mosso && t.lato) modifica(t.id, (b) => estendi(b, t.lato, 1, modulo, centro));
+    if (!t.mosso && t.lato) modifica(t.id, (b) => allarga(b, t.lato, 1));
   }
 
   // il puntatore è su qualcosa della posa manuale (ha la precedenza sullo spostamento delle aree)
@@ -398,7 +442,8 @@ export function usePosaManuale({ attiva, mapRef, mapPronta, centro, modulo, aree
   return {
     blocchi, parametri, scelto, selezionato, setSelezionato, fase, anteprima, togli, setTogli, aggancia, setAggancia,
     storia, analisi, gestori, avvia, termina, interrompi, impostaParametri, antiOmbra, elimina, eliminaTutti,
-    annullaUltima, replicaBlocco, estendiBlocco, ruotaBlocco, spostaBlocco,
+    annullaUltima, replicaBlocco, estendiBlocco, ruotaBlocco, spostaBlocco, togliExtra,
+    rimasti: Math.max(0, tetto - analisi.totale),
   };
 }
 
@@ -413,162 +458,110 @@ function Numero({ label, value, onCommit, min, max, step = 1, title }) {
     else setTxt(String(value));
   };
   return (
-    <div className="field pm-campo" title={title}>
-      <label>{label}</label>
+    <label className="st-campo" title={title}>
+      <span>{label}</span>
       <input
         type="number" min={min} max={max} step={step} value={txt}
         onChange={(e) => setTxt(e.target.value)}
         onBlur={conferma}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
       />
-    </div>
+    </label>
   );
 }
 
-// Parametri di posa (sopra la mappa)
-export function ParametriPosa({ pm, disabilitato }) {
+// Impostazioni dei moduli (del blocco selezionato o dei prossimi)
+export function ParametriPosa({ pm }) {
   const p = pm.scelto || pm.parametri;
-  const nome = pm.scelto ? `del blocco ${pm.blocchi.indexOf(pm.scelto) + 1}` : "dei nuovi blocchi";
   return (
-    <div className="pm-parametri">
-      <div className="pm-titolo">Disposizione {nome}</div>
-      <div className="pm-campi">
-        <div className="field pm-campo">
-          <label>Tetto</label>
+    <div className="st-scheda">
+      <div className="st-titolo">{pm.scelto ? "Moduli di questo blocco" : "Moduli da posare"}</div>
+      <div className="st-fila">
+        <Tasto piccolo icona="verticale" testo="Verticali" titolo="Moduli verticali" attivo={p.portrait} onClick={() => pm.impostaParametri({ portrait: true })} />
+        <Tasto piccolo icona="orizzontale" testo="Orizzontali" titolo="Moduli orizzontali" attivo={!p.portrait} onClick={() => pm.impostaParametri({ portrait: false })} />
+      </div>
+      <div className="st-campi">
+        <label className="st-campo">
+          <span>Tetto</span>
           <select value={p.tipo} onChange={(e) => pm.impostaParametri({ tipo: e.target.value })}>
             <option value="piano">Piano</option>
             <option value="falda">A falda</option>
           </select>
-        </div>
-        <div className="field pm-campo">
-          <label>Moduli</label>
-          <select value={p.portrait ? "v" : "o"} onChange={(e) => pm.impostaParametri({ portrait: e.target.value === "v" })}>
-            <option value="v">Verticali</option>
-            <option value="o">Orizzontali</option>
-          </select>
-        </div>
-        <Numero label={p.tipo === "falda" ? "Pendenza (°)" : "Tilt (°)"} value={p.tilt} min={0} max={60} onCommit={(v) => pm.impostaParametri({ tilt: v })} />
-        <Numero label="Tra moduli (cm)" value={Math.round(p.gapM * 1000) / 10} min={0} max={100} step={0.5} onCommit={(v) => pm.impostaParametri({ gapM: v / 100 })} />
-        <Numero label="Tra file (cm)" value={Math.round(p.filaM * 100)} min={0} max={1000} onCommit={(v) => pm.impostaParametri({ filaM: v / 100 })} title="Spazio libero in pianta tra una fila e la successiva" />
-        {p.tipo === "piano" && (
-          <button type="button" className="btn btn-ghost btn-sm pm-ombra" onClick={pm.antiOmbra} title="Distanza minima per non farsi ombra a mezzogiorno del solstizio d'inverno">
-            Distanza anti-ombra
-          </button>
-        )}
-      </div>
-      <div className="pm-azioni">
-        {!pm.fase ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={pm.avvia} disabled={disabilitato}>＋ Posiziona un blocco</button>
-        ) : (
-          <>
-            {pm.fase > 1 && <button type="button" className="btn btn-primary btn-sm" onClick={pm.termina}>✓ Termina</button>}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={pm.interrompi}>Annulla</button>
-          </>
-        )}
-        <label className="posa-check" style={{ margin: 0 }}>
-          <input type="checkbox" checked={pm.aggancia} onChange={(e) => pm.setAggancia(e.target.checked)} />
-          Aggancia ai lati dell&apos;area
         </label>
-        <span className="posa-hint">
-          {pm.fase === 1 && "1/3 · Clicca dove va il primo modulo."}
-          {pm.fase === 2 && `2/3 · Muovi il puntatore lungo la fila e clicca (${pm.anteprima?.cols || 1} moduli).`}
-          {pm.fase === 3 && `3/3 · Muovi avanti o indietro per aggiungere file e clicca (${pm.anteprima?.cols} × ${pm.anteprima?.righe} = ${pm.anteprima ? contaModuli(pm.anteprima) : 0} moduli).`}
-          {!pm.fase && "Primo clic: un modulo · secondo: la fila · terzo: le file."}
-        </span>
+        <Numero label={p.tipo === "falda" ? "Pendenza °" : "Tilt °"} value={p.tilt} min={0} max={60} onCommit={(v) => pm.impostaParametri({ tilt: v })} />
+        <Numero label="Tra moduli cm" value={Math.round(p.gapM * 1000) / 10} min={0} max={100} step={0.5} onCommit={(v) => pm.impostaParametri({ gapM: v / 100 })} />
+        <Numero label="Tra file cm" value={Math.round(p.filaM * 100)} min={0} max={1000} onCommit={(v) => pm.impostaParametri({ filaM: v / 100 })} title="Spazio libero in pianta tra una fila e la successiva" />
       </div>
+      {p.tipo === "piano" && (
+        <button type="button" className="st-link" onClick={pm.antiOmbra} title="Distanza minima per non farsi ombra a mezzogiorno del solstizio d'inverno">
+          <Icona nome="ombra" size={15} /> Usa distanza anti-ombra
+        </button>
+      )}
+      <label className="posa-check st-check">
+        <input type="checkbox" checked={pm.aggancia} onChange={(e) => pm.setAggancia(e.target.checked)} />
+        Aggancia ai lati dell&apos;area
+      </label>
     </div>
   );
 }
 
-const FRECCE = [["avanti", "▼", "davanti"], ["sinistra", "◀", "a sinistra"], ["destra", "▶", "a destra"], ["dietro", "▲", "dietro"]];
+const CROCE = [["dietro", "su", "dietro"], ["sinistra", "sinistra", "a sinistra"], ["destra", "destra", "a destra"], ["avanti", "giu", "davanti"]];
+// sullo schermo (blocco rivolto a Sud) "dietro" è in alto
+const PASSI = { su: [0, 0.1], giu: [0, -0.1], sinistra: [-0.1, 0], destra: [0.1, 0] };
 
-// Comandi sui blocchi (sotto la mappa). "sinistra/destra/davanti/dietro" sono riferiti al blocco.
-export function BarraBlocchi({ pm }) {
+// Comandi del blocco selezionato
+export function ComandiBlocco({ pm }) {
+  const [cosa, setCosa] = useState("sposta"); // "sposta" | "replica"
   const [distanza, setDistanza] = useState(0.6);
-  const [conferma, setConferma] = useState(false);
   const b = pm.scelto;
-  const i = b ? pm.blocchi.indexOf(b) : -1;
-  useEffect(() => { if (!pm.blocchi.length) setConferma(false); }, [pm.blocchi.length]);
-
+  if (!b) return null;
+  const i = pm.blocchi.indexOf(b);
+  const pieno = pm.rimasti < 1;
   return (
-    <div className="pm-barra">
-      <div className="posa-areas" style={{ marginTop: 0 }}>
-        {pm.blocchi.map((x, k) => (
-          <button key={x.id} type="button" className={`posa-area-chip ${x.id === pm.selezionato ? "active" : ""}`} onClick={() => pm.setSelezionato(x.id === pm.selezionato ? null : x.id)}>
-            <strong>Blocco {k + 1}</strong> · {x.cols} × {x.righe} · {contaModuli(x)} moduli
+    <div className="st-scheda">
+      <div className="st-testa">
+        <div className="st-titolo">Blocco {i + 1} · {contaModuli(b)} moduli</div>
+        <Tasto piccolo icona="cestino" titolo="Elimina questo blocco (Canc)" onClick={() => pm.elimina(b.id)} />
+        <Tasto piccolo icona="ok" titolo="Fine modifiche" onClick={() => pm.setSelezionato(null)} />
+      </div>
+      {[["Colonne", "destra", b.cols], ["File", "dietro", b.righe]].map(([nome, lato, n]) => (
+        <div key={nome} className="st-passo">
+          <span>{nome}</span>
+          <button type="button" onClick={() => pm.estendiBlocco(lato, -1)} disabled={n <= 1} aria-label={`Togli: ${nome}`}>−</button>
+          <b>{n}</b>
+          <button type="button" onClick={() => pm.estendiBlocco(lato, 1)} disabled={pieno} aria-label={`Aggiungi: ${nome}`}>＋</button>
+        </div>
+      ))}
+      <div className="posa-seg st-seg">
+        <button type="button" className={cosa === "sposta" ? "on" : ""} onClick={() => setCosa("sposta")}>Sposta</button>
+        <button type="button" className={cosa === "replica" ? "on" : ""} onClick={() => setCosa("replica")}>Replica</button>
+      </div>
+      <div className="st-croce">
+        {CROCE.map(([lato, icona, nome]) => (
+          <button
+            key={lato} type="button" className={`pm-${lato}`}
+            disabled={cosa === "replica" && pieno}
+            title={cosa === "replica" ? `Replica il blocco ${nome}` : "Sposta di 10 cm (da tastiera: frecce 5 cm, con Maiusc 50 cm)"}
+            aria-label={cosa === "replica" ? `Replica ${nome}` : `Sposta ${icona}`}
+            onClick={() => (cosa === "replica" ? pm.replicaBlocco(lato, distanza) : pm.spostaBlocco(...PASSI[icona]))}
+          >
+            <Icona nome={icona} size={16} />
           </button>
         ))}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={pm.annullaUltima} disabled={!pm.storia.length}>↶ Annulla modifica</button>
-        {pm.blocchi.length > 0 && !conferma && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConferma(true)}>🗑 Elimina tutti i blocchi</button>}
-        {pm.blocchi.length > 0 && conferma && (
-          <span className="posa-hint">
-            Eliminare tutti i blocchi?{" "}
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => { pm.eliminaTutti(); setConferma(false); }}>Sì</button>{" "}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConferma(false)}>No</button>
-          </span>
-        )}
       </div>
-
-      {!b && pm.blocchi.length > 0 && <p className="hint">Clicca un blocco sulla mappa per modificarlo; trascinalo per spostarlo.</p>}
-
-      {b && (
-        <div className="posa-edit">
-          <div className="pm-gruppi">
-            <div className="pm-gruppo">
-              <div className="pm-titolo">Moduli del blocco {i + 1}</div>
-              {[["Colonne", "destra", b.cols], ["File", "dietro", b.righe]].map(([nome, lato, n]) => (
-                <div key={nome} className="pm-riga">
-                  <span>{nome}</span>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => pm.estendiBlocco(lato, -1)} disabled={n <= 1} aria-label={`Togli ${nome.toLowerCase()}`}>−</button>
-                  <b>{n}</b>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => pm.estendiBlocco(lato, 1)} aria-label={`Aggiungi ${nome.toLowerCase()}`}>＋</button>
-                </div>
-              ))}
-              <button type="button" className={`btn btn-sm ${pm.togli ? "btn-primary" : "btn-ghost"}`} onClick={() => pm.setTogli((v) => !v)}>
-                {pm.togli ? "✓ Fine: moduli singoli" : "Togli / rimetti moduli singoli"}
-              </button>
-            </div>
-
-            <div className="pm-gruppo">
-              <div className="pm-titolo">Replica il blocco</div>
-              <div className="pm-croce">
-                {FRECCE.map(([lato, freccia, testo]) => (
-                  <button key={lato} type="button" className={`btn btn-ghost btn-sm pm-${lato}`} onClick={() => pm.replicaBlocco(lato, distanza)} aria-label={`Replica ${testo}`} title={`Copia ${testo}`}>{freccia}</button>
-                ))}
-              </div>
-              <Numero label="Distanza tra blocchi (m)" value={distanza} min={0} max={30} step={0.1} onCommit={setDistanza} />
-            </div>
-
-            <div className="pm-gruppo">
-              <div className="pm-titolo">Sposta</div>
-              <div className="pm-croce">
-                {[["dietro", "▲", [0, 0.1]], ["sinistra", "◀", [-0.1, 0]], ["destra", "▶", [0.1, 0]], ["avanti", "▼", [0, -0.1]]].map(([k, freccia, d]) => (
-                  <button key={k} type="button" className={`btn btn-ghost btn-sm pm-${k}`} onClick={() => pm.spostaBlocco(...d)} aria-label={`Sposta ${freccia}`}>{freccia}</button>
-                ))}
-              </div>
-              <p className="hint">10 cm a clic. Da tastiera: frecce 5 cm, con Maiusc 50 cm.</p>
-            </div>
-
-            <div className="pm-gruppo">
-              <div className="pm-titolo">Ruota</div>
-              <div className="pm-riga">
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => pm.ruotaBlocco(-1)}>↺ 1°</button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => pm.ruotaBlocco(1)}>↻ 1°</button>
-              </div>
-              <div className="pm-riga">
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => pm.ruotaBlocco(90)}>↻ 90°</button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => pm.ruotaBlocco(180)}>Capovolgi</button>
-              </div>
-              <Numero
-                label="Orientamento (°)" value={((Math.round(b.az) % 360) + 360) % 360 - 180} min={-180} max={180}
-                title="0 = Sud, +90 = Ovest, −90 = Est"
-                onCommit={(v) => pm.ruotaBlocco(v + 180 - b.az)}
-              />
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => pm.elimina(b.id)}>Elimina blocco</button>
-            </div>
-          </div>
-        </div>
+      {cosa === "replica" && (
+        <div className="st-campi"><Numero label="Distanza tra blocchi m" value={distanza} min={0} max={20} step={0.1} onCommit={setDistanza} /></div>
       )}
+      <div className="st-fila">
+        <Tasto piccolo icona="antiorario" testo="1°" titolo="Ruota di 1° in senso antiorario" onClick={() => pm.ruotaBlocco(-1)} />
+        <Tasto piccolo icona="orario" testo="1°" titolo="Ruota di 1° in senso orario" onClick={() => pm.ruotaBlocco(1)} />
+        <Tasto piccolo icona="orario" testo="90°" titolo="Ruota di 90°" onClick={() => pm.ruotaBlocco(90)} />
+        <Tasto piccolo icona="capovolgi" testo="180°" titolo="Capovolgi il blocco" onClick={() => pm.ruotaBlocco(180)} />
+      </div>
+      <div className="st-campi">
+        <Numero label="Orientamento ° (0 = Sud)" value={Math.round(((((b.az - 180) % 360) + 540) % 360) - 180)} min={-180} max={180}
+          onCommit={(v) => pm.ruotaBlocco(180 + v - b.az)} />
+      </div>
     </div>
   );
 }
