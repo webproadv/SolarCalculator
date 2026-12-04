@@ -7,7 +7,7 @@ import { itIT } from "@clerk/localizations";
 export const viewport = { width: "device-width", initialScale: 1, themeColor: "#12808A" };
 
 export const metadata = {
-  title: "Preventivo Fotovoltaico",
+  title: "3G Trade — Preventivo Fotovoltaico",
   description: "Dimensionamento e preventivo automatico di impianti fotovoltaici da Partita IVA e bolletta.",
 };
 

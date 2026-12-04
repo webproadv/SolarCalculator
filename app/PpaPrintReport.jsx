@@ -1,5 +1,6 @@
 "use client";
 
+import Logo from "./Logo";
 import { PpaChart } from "./PpaSection";
 
 // PDF "Proposta PPA" — stesso stile "bolletta" del PDF di analisi energetica
@@ -29,12 +30,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
       <div className="pr-page">
         <div className="pb-top">
           <div className="pb-brand">
-            <svg viewBox="0 0 32 32" width="38" height="38" aria-hidden="true">
-              <circle cx="16" cy="16" r="6.2" fill="#FBBF24" />
-              {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
-                <rect key={a} x="15" y="2.6" width="2" height="4.6" rx="1" fill="#FBBF24" transform={`rotate(${a} 16 16)`} />
-              ))}
-            </svg>
+            <Logo className="logo-cover" />
             <div>
               <div className="pb-name">Dott. Maurizio Galli</div>
               <div className="pb-tag">Business Energy Advisor</div>
@@ -186,7 +182,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
           </>
         )}
 
-        <div className="ppa-pageno">Pagina 1 di 2</div>
+        <div className="ppa-pageno"><Logo className="logo-footer" /><span>Pagina 1 di 2</span></div>
       </div>
 
       {/* Pagina 2 — grafico (compatto, a tutta larghezza) e dettaglio delle voci */}
@@ -269,7 +265,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
           Energia F1 venduta = somma dei 12 mesi del minore tra produzione dell&apos;impianto e consumo F1 in bolletta; immissione GSE = produzione − F1 venduta. Opportunità F2/F3: energia diurna oltre F1 × (tariffa di vendita − tariffa GSE), esclusa da rientro, ricavi, ritorno e guadagno netto. Tempo di rientro = (costo effettivo − anticipo) ÷ ricavo annuo. Ritorno totale = (((ricavo totale + anticipo) ÷ costo effettivo impianto) − 1) × 100; ritorno annuo = ritorno totale ÷ anni dell&apos;accordo. Valori IVA esclusa, indicativi e non vincolanti.
         </p>
 
-        <div className="ppa-pageno">Pagina 2 di 2</div>
+        <div className="ppa-pageno"><Logo className="logo-footer" /><span>Pagina 2 di 2</span></div>
       </div>
     </div>
   );

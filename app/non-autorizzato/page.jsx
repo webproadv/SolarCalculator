@@ -1,6 +1,7 @@
 "use client";
 
 import { useUser, SignOutButton } from "@clerk/nextjs";
+import Logo from "../Logo";
 
 // Niente export "metadata" qui: essendo un componente client (serve
 // useUser), l'eventuale title/description della pagina restano quelli
@@ -12,6 +13,7 @@ export default function NonAutorizzatoPage() {
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
       <div className="card" style={{ maxWidth: 440, textAlign: "center" }}>
+        <Logo className="logo-login" />
         <h3>Accesso non autorizzato</h3>
         <p className="card-note" style={{ marginBottom: 18 }}>
           {email ? (

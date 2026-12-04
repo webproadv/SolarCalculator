@@ -6,7 +6,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
-import BrandSun from "./BrandSun";
+import Logo from "./Logo";
 
 export default function Shell({ gruppi = [], attiva, onSelect, titolo, sottotitolo, footer, azienda, pagina, children }) {
   const navRef = useRef(null);
@@ -25,7 +25,7 @@ export default function Shell({ gruppi = [], attiva, onSelect, titolo, sottotito
     <div className="app">
       <aside className="side screen-only">
         <a className="side-brand" href="/" title="Torna alla home">
-          <BrandSun />
+          <Logo className="logo-side" />
           <span>
             <b>Dott. Maurizio Galli</b>
             <small>Business Energy Advisor</small>

@@ -7,6 +7,8 @@ import OrientamentoDial from "./OrientamentoDial";
 import RoofPlanner from "./RoofPlanner";
 import PpaSection from "./PpaSection";
 import AcquistoSection from "./AcquistoSection";
+import Logo from "./Logo";
+import PdfFooter from "./PdfFooter";
 import PpaPrintReport from "./PpaPrintReport";
 import { calcolaPpa, configurazioneOttimale, PPA_DEFAULTS } from "../lib/ppa";
 import {
@@ -2931,12 +2933,7 @@ function PrintReport({
       <div className="pr-page">
         <div className="pb-top">
           <div className="pb-brand">
-            <svg viewBox="0 0 32 32" width="38" height="38" aria-hidden="true">
-              <circle cx="16" cy="16" r="6.2" fill="#FBBF24" />
-              {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
-                <rect key={a} x="15" y="2.6" width="2" height="4.6" rx="1" fill="#FBBF24" transform={`rotate(${a} 16 16)`} />
-              ))}
-            </svg>
+            <Logo className="logo-cover" />
             <div>
               <div className="pb-name">Dott. Maurizio Galli</div>
               <div className="pb-tag">Business Energy Advisor</div>
@@ -3034,7 +3031,7 @@ function PrintReport({
           C) Andamento mensile, D) Soluzione economica — Noleggio operativo, E) Dati di partenza.
         </p>
 
-        <div className="pr-footer"><span>Dott. Maurizio Galli — Business Energy Advisor</span><span>Pagina 1 di {6 + extra}</span></div>
+        <PdfFooter pagina={1} totale={6 + extra} />
       </div>
 
       {/* Pagina 2 — Sezione A: Producibilità fotovoltaica */}
@@ -3075,7 +3072,7 @@ function PrintReport({
         <h3 className="pr-h3">Produzione mensile stimata</h3>
         <PrintBarChart data={monthlyProduction} />
 
-        <div className="pr-footer"><span>Dott. Maurizio Galli — Business Energy Advisor</span><span>Pagina 2 di {6 + extra}</span></div>
+        <PdfFooter pagina={2} totale={6 + extra} />
       </div>
 
       {/* Pagina 3 — Sezione B: Dimensionamento impianto */}
@@ -3129,7 +3126,7 @@ function PrintReport({
           </tbody>
         </table>
 
-        <div className="pr-footer"><span>Dott. Maurizio Galli — Business Energy Advisor</span><span>Pagina 3 di {6 + extra}</span></div>
+        <PdfFooter pagina={3} totale={6 + extra} />
       </div>
 
       {/* Pagina — Simulazione posa pannelli (solo se le immagini sono state salvate) */}
@@ -3189,7 +3186,7 @@ function PrintReport({
               : " Simulazione indicativa: la disposizione è calcolata sulle aree disegnate sulla foto satellitare; quote e pareti degli edifici nella vista 3D sono stimate."}
             {" "}Distanze dai bordi e interfila sono impostate per evitare ombreggiamenti reciproci. Ingombri, ombreggiamenti, portata della copertura e vincoli vanno verificati in sopralluogo.
           </p>
-          <div className="pr-footer"><span>Dott. Maurizio Galli — Business Energy Advisor</span><span>Pagina 4 di {6 + extra}</span></div>
+          <PdfFooter pagina={4} totale={6 + extra} />
         </div>
       )}
 
@@ -3252,7 +3249,7 @@ function PrintReport({
           </tbody>
         </table>
 
-        <div className="pr-footer"><span>Dott. Maurizio Galli — Business Energy Advisor</span><span>Pagina {4 + extra} di {6 + extra}</span></div>
+        <PdfFooter pagina={4 + extra} totale={6 + extra} />
       </div>
 
       {/* Pagina 5 — Sezione D: Noleggio operativo */}
@@ -3315,7 +3312,7 @@ function PrintReport({
           Il &quot;Delta cash flow&quot; indica il guadagno (verde) o la perdita (rosso) annuo rispetto a non installare l&apos;impianto e continuare a pagare la bolletta attuale per intero.
         </p>
 
-        <div className="pr-footer"><span>Dott. Maurizio Galli — Business Energy Advisor</span><span>Pagina {5 + extra} di {6 + extra}</span></div>
+        <PdfFooter pagina={5 + extra} totale={6 + extra} />
       </div>
 
       {/* Pagina 6 — Sezione E: dati di partenza + nota metodologica */}
@@ -3353,6 +3350,7 @@ function PrintReport({
         </p>
 
         <div className="pr-contact">
+          <Logo className="logo-contact" />
           <div className="pr-contact-name">Dott. Maurizio Galli</div>
           <div className="pr-contact-role">Business Energy Advisor</div>
           <div className="pr-contact-rows">
@@ -3360,7 +3358,7 @@ function PrintReport({
           </div>
         </div>
 
-        <div className="pr-footer"><span>Dott. Maurizio Galli — Business Energy Advisor</span><span>Pagina {6 + extra} di {6 + extra}</span></div>
+        <PdfFooter pagina={6 + extra} totale={6 + extra} />
       </div>
     </div>
   );
