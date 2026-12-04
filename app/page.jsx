@@ -2527,7 +2527,7 @@ function Dashboard({
         <div className="card">
           <h3>Simulazione posa pannelli sul tetto</h3>
           <div className="card-note">
-            Disegna sulla mappa le aree del tetto adatte all&apos;installazione: l&apos;app dispone i moduli (di default Trina Vertex S+ da 505 Wp, 1961 × 1134 mm; potenza e misure sono modificabili), li conta e genera una vista 3D da inserire nel PDF. Simulazione indicativa, da verificare in sopralluogo.
+            Scegli il modulo (di default Trina Vertex S+ da 505 Wp, 1961 × 1134 mm; potenza e misure modificabili), disegna le aree del tetto e lascia disporre i moduli all&apos;app oppure posizionali a mano a blocchi. Poi genera la vista 3D da inserire nel PDF. Simulazione indicativa, da verificare in sopralluogo.
           </div>
           {!tettoVisitato ? null : Number.isFinite(centroPosa.lat) && Number.isFinite(centroPosa.lng) ? (
             <RoofPlanner
@@ -3144,7 +3144,7 @@ function PrintReport({
           <table className="pr-table" style={{ marginTop: 10 }}>
             <thead>
               <tr>
-                <th>Area</th>
+                <th>{posaPdf.riepilogo?.manuale ? "Blocco" : "Area"}</th>
                 <th>Tetto</th>
                 <th className="num">Superficie (m²)</th>
                 <th className="num">Moduli</th>
@@ -3180,7 +3180,7 @@ function PrintReport({
             {posaPdf.riepilogo?.rilievoReale
               ? " Simulazione indicativa: la disposizione è calcolata sulle aree disegnate sulla foto aerea; la vista 3D usa il rilievo delle superfici e la foto aerea di Google Solar API (Imagery © Google), con quote a risoluzione di circa 50 cm."
               : " Simulazione indicativa: la disposizione è calcolata sulle aree disegnate sulla foto satellitare; quote e pareti degli edifici nella vista 3D sono stimate."}
-            {" "}Distanze dai bordi e interfila sono impostate per evitare ombreggiamenti reciproci. Ingombri, ombreggiamenti, portata della copertura e vincoli vanno verificati in sopralluogo.
+            {posaPdf.riepilogo?.manuale ? " La disposizione dei moduli è stata definita manualmente." : " Distanze dai bordi e interfila sono impostate per evitare ombreggiamenti reciproci."}{" "} Ingombri, ombreggiamenti, portata della copertura e vincoli vanno verificati in sopralluogo.
           </p>
           <PdfFooter pagina={4} totale={6 + extra} />
         </div>

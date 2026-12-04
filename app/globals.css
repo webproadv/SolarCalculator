@@ -525,6 +525,30 @@ th.num{ text-align:right; }
 .posa-actions{ display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
 @media (max-width:720px){ .posa-summary{ grid-template-columns:1fr; } .posa-edit-grid{ grid-template-columns:1fr; } }
 
+/* posa manuale a blocchi */
+.pm-titolo{ font-size:13px; font-weight:700; }
+.pm-modalita{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:14px 0 8px; }
+.pm-parametri{ border:1px solid var(--border-strong); border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+.pm-campi{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin:6px 0 8px; }
+.pm-campo{ margin:0; }
+.pm-campo input{ width:104px; }
+.pm-azioni{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.pm-barra{ margin-top:10px; }
+.pm-gruppi{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.pm-gruppo{ display:flex; flex-direction:column; gap:8px; align-items:flex-start; min-width:0; }
+.pm-gruppo .hint{ margin:0; font-size:12px; }
+.pm-riga{ display:flex; gap:6px; align-items:center; font-size:13px; }
+.pm-riga > span{ width:62px; }
+.pm-riga b{ min-width:26px; text-align:center; }
+.pm-croce{ display:grid; grid-template-columns:repeat(3,38px); grid-template-rows:repeat(3,32px); gap:4px; }
+.pm-croce button{ justify-content:center; padding:0; }
+.pm-dietro{ grid-area:1 / 2; }
+.pm-sinistra{ grid-area:2 / 1; }
+.pm-destra{ grid-area:2 / 3; }
+.pm-avanti{ grid-area:3 / 2; }
+@media (max-width:1000px){ .pm-gruppi{ grid-template-columns:1fr 1fr; } }
+@media (max-width:520px){ .pm-gruppi{ grid-template-columns:1fr; } .posa-mapwrap .posa-legend{ position:static; } }
+
 /* rilievo reale e ripartizione moduli */
 .posa-rilievo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .posa-rilievo-ok { font-size: 13px; font-weight: 600; color: #047857; }
