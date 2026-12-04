@@ -24,12 +24,8 @@ export default function Shell({ gruppi = [], attiva, onSelect, titolo, sottotito
   return (
     <div className="app">
       <aside className="side screen-only">
-        <a className="side-brand" href="/" title="Torna alla home">
+        <a className="side-brand" href="/" title="Torna alla home" aria-label="3G Trade, torna alla home">
           <Logo className="logo-side" />
-          <span>
-            <b>Dott. Maurizio Galli</b>
-            <small>Business Energy Advisor</small>
-          </span>
         </a>
 
         {azienda && (
@@ -73,6 +69,7 @@ export default function Shell({ gruppi = [], attiva, onSelect, titolo, sottotito
           <div className="side-user">
             <UserButton afterSignOutUrl="/sign-in" />
           </div>
+          <div className="side-made">Made by Maurizio Galli</div>
         </div>
       </aside>
 
