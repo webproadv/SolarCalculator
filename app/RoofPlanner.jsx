@@ -551,6 +551,8 @@ export default function RoofPlanner({
 
       {contatore}
 
+      <ParametriPosa pm={pm} />
+
       <div className="pw-corpo">
         <div className="posa-mapwrap">
           <div ref={containerRef} className="posa-map" />
@@ -576,7 +578,6 @@ export default function RoofPlanner({
 
           {guida}
           {!pm.togli && !confermaCancella && <ComandiBlocco pm={pm} />}
-          {!pm.scelto && !pm.togli && !confermaCancella && <ParametriPosa pm={pm} />}
         </aside>
       </div>
 

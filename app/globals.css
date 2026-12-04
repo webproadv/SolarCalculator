@@ -547,6 +547,16 @@ th.num{ text-align:right; }
 .st-stato{ display:flex; flex-wrap:wrap; column-gap:10px; font-size:12.5px; color:var(--ink-soft); }
 .st-conta.ok .st-stato span{ color:#047857; font-weight:700; }
 .st-avviso{ flex-basis:100%; font-size:12px; color:#b91c1c; }
+.st-specifiche{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; border:1px solid var(--border); border-radius:10px; padding:7px 12px; margin-bottom:8px; background:var(--surface-2); }
+.st-specifiche-titolo{ display:flex; flex-direction:column; align-self:center; line-height:1.3; }
+.st-specifiche-titolo b{ font-size:12.5px; }
+.st-specifiche-titolo span{ font-size:11px; color:var(--ink-soft); }
+.st-specifiche .st-campo{ width:96px; }
+.st-specifiche .st-campo input, .st-specifiche .st-campo select{ width:100%; box-sizing:border-box; height:30px; }
+.st-specifiche .st-campo > span{ white-space:nowrap; }
+.st-specifiche .st-campo:nth-of-type(n+3){ width:118px; }
+.st-specifiche .st-link{ align-self:center; }
+.st-specifiche .st-fila .tasto{ flex:none; min-width:78px; }
 .st-link{ display:inline-flex; align-items:center; gap:5px; border:none; background:none; padding:0; font:inherit; font-size:12.5px; color:var(--c-f1); text-decoration:underline; cursor:pointer; text-align:left; }
 .st-tasti{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
 .st-fila{ display:flex; gap:5px; }

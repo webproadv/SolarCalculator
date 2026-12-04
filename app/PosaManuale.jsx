@@ -468,30 +468,33 @@ function Numero({ label, value, onCommit, min, max, step = 1, title }) {
   );
 }
 
-// Impostazioni dei moduli (del blocco selezionato o dei prossimi)
-export function ParametriPosa({ pm, nudo }) {
+// Specifiche di posa (del blocco selezionato o dei prossimi): striscia sempre
+// visibile sopra la mappa.
+export function ParametriPosa({ pm }) {
   const p = pm.scelto || pm.parametri;
+  const i = pm.scelto ? pm.blocchi.indexOf(pm.scelto) : -1;
   return (
-    <div className={nudo ? "st-corpo" : "st-scheda"}>
-      {!pm.scelto && <div className="st-titolo">Moduli da posare</div>}
+    <div className="st-specifiche" role="group" aria-label="Specifiche di posa">
+      <div className="st-specifiche-titolo">
+        <b>Specifiche di posa</b>
+        <span>{i >= 0 ? `Blocco ${i + 1}` : "Nuovi blocchi"}</span>
+      </div>
       <div className="st-fila">
         <Tasto piccolo icona="verticale" testo="Verticali" titolo="Moduli verticali" attivo={p.portrait} onClick={() => pm.impostaParametri({ portrait: true })} />
         <Tasto piccolo icona="orizzontale" testo="Orizzontali" titolo="Moduli orizzontali" attivo={!p.portrait} onClick={() => pm.impostaParametri({ portrait: false })} />
       </div>
-      <div className="st-campi">
-        <label className="st-campo">
-          <span>Tetto</span>
-          <select value={p.tipo} onChange={(e) => pm.impostaParametri({ tipo: e.target.value })}>
-            <option value="piano">Piano</option>
-            <option value="falda">A falda</option>
-          </select>
-        </label>
-        <Numero label={p.tipo === "falda" ? "Pendenza °" : "Tilt °"} value={p.tilt} min={0} max={60} onCommit={(v) => pm.impostaParametri({ tilt: v })} />
-        <Numero label="Tra moduli cm" value={Math.round(p.gapM * 1000) / 10} min={0} max={100} step={0.5} onCommit={(v) => pm.impostaParametri({ gapM: v / 100 })} />
-        <Numero label="Tra file cm" value={Math.round(p.filaM * 100)} min={0} max={1000} onCommit={(v) => pm.impostaParametri({ filaM: v / 100 })} title="Spazio libero in pianta tra una fila e la successiva" />
-      </div>
+      <label className="st-campo">
+        <span>Tetto</span>
+        <select value={p.tipo} onChange={(e) => pm.impostaParametri({ tipo: e.target.value })}>
+          <option value="piano">Piano</option>
+          <option value="falda">A falda</option>
+        </select>
+      </label>
+      <Numero label={p.tipo === "falda" ? "Pendenza °" : "Tilt °"} value={p.tilt} min={0} max={60} onCommit={(v) => pm.impostaParametri({ tilt: v })} />
+      <Numero label="Distanza moduli cm" value={Math.round(p.gapM * 1000) / 10} min={0} max={100} step={0.5} onCommit={(v) => pm.impostaParametri({ gapM: v / 100 })} />
+      <Numero label="Distanza file cm" value={Math.round(p.filaM * 100)} min={0} max={1000} onCommit={(v) => pm.impostaParametri({ filaM: v / 100 })} title="Spazio libero in pianta tra una fila e la successiva" />
       {p.tipo === "piano" && (
-        <button type="button" className="st-link" onClick={pm.antiOmbra} title="Distanza minima per non farsi ombra a mezzogiorno del solstizio d'inverno">
+        <button type="button" className="st-link" onClick={pm.antiOmbra} title="Distanza minima tra le file per non farsi ombra a mezzogiorno del solstizio d'inverno">
           <Icona nome="ombra" size={15} /> Usa distanza anti-ombra
         </button>
       )}
@@ -506,7 +509,6 @@ const PASSI = { su: [0, 0.1], giu: [0, -0.1], sinistra: [-0.1, 0], destra: [0.1,
 // Comandi del blocco selezionato
 export function ComandiBlocco({ pm }) {
   const [cosa, setCosa] = useState("sposta"); // "sposta" | "replica"
-  const [scheda, setScheda] = useState("blocco"); // "blocco" | "moduli"
   const [distanza, setDistanza] = useState(0.6);
   const b = pm.scelto;
   if (!b) return null;
@@ -519,11 +521,6 @@ export function ComandiBlocco({ pm }) {
         <Tasto piccolo icona="cestino" titolo="Elimina questo blocco (Canc)" onClick={() => pm.elimina(b.id)} />
         <Tasto piccolo icona="ok" titolo="Fine modifiche" onClick={() => pm.setSelezionato(null)} />
       </div>
-      <div className="posa-seg st-seg">
-        <button type="button" className={scheda === "blocco" ? "on" : ""} onClick={() => setScheda("blocco")}>Posizione</button>
-        <button type="button" className={scheda === "moduli" ? "on" : ""} onClick={() => setScheda("moduli")}>Impostazioni</button>
-      </div>
-      {scheda === "moduli" ? <ParametriPosa pm={pm} nudo /> : (<>
       {[["Colonne", "destra", b.cols], ["File", "dietro", b.righe]].map(([nome, lato, n]) => (
         <div key={nome} className="st-passo">
           <span>{nome}</span>
@@ -562,7 +559,6 @@ export function ComandiBlocco({ pm }) {
         <Numero label="Orientamento ° (0 = Sud)" value={Math.round(((((b.az - 180) % 360) + 540) % 360) - 180)} min={-180} max={180}
           onCommit={(v) => pm.ruotaBlocco(180 + v - b.az)} />
       </div>
-      </>)}
     </div>
   );
 }
