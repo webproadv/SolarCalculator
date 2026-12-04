@@ -27,7 +27,7 @@ function nomeDirezione(orient) {
   return NOMI[Math.round(aAzimut(orient) / 45) % 8];
 }
 
-export default function OrientamentoDial({ value, onChange }) {
+export default function OrientamentoDial({ value, onChange, size = SIZE }) {
   const svgRef = useRef(null);
   const draggingRef = useRef(false);
 
@@ -71,8 +71,8 @@ export default function OrientamentoDial({ value, onChange }) {
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
       <svg
         ref={svgRef}
-        width={SIZE}
-        height={SIZE}
+        width={size}
+        height={size}
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         style={{ touchAction: "none", cursor: "crosshair", userSelect: "none", maxWidth: "100%" }}
         role="slider"

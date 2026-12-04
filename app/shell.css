@@ -69,6 +69,23 @@
 .chip b{ font-variant-numeric:tabular-nums; }
 .fase-messaggi{ display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
 
+/* Fase Sito e produzione: mappa con bussola sotto, campi e risultato a fianco */
+.app-content .wizard.wizard-largo{ max-width:1180px; }
+.app-content .sito-card{ padding-top:16px; padding-bottom:14px; }
+.sito-griglia{ display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:24px; align-items:start; }
+/* la mappa si restringe sugli schermi bassi, così la bussola resta visibile */
+.sito-mappa{ width:100%; max-width:max(320px, calc((100dvh - 500px) * 1.6)); margin:0 auto; min-width:0; }
+.sito-campi{ min-width:0; }
+.sito-nota{ font-size:12.5px; color:var(--ink-faint); margin:4px 0 8px; }
+.sito-bussola{ margin-top:8px; text-align:center; }
+.sito-tre{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; align-items:end; }
+.sito-tre .field{ margin-bottom:8px; }
+.sito-legenda{ font-size:12px; color:var(--ink-faint); line-height:1.45; margin:0 0 12px; }
+@media (max-width:1040px){
+  .sito-griglia{ grid-template-columns:1fr; }
+  .sito-mappa{ max-width:640px; }
+}
+
 /* Documenti e azioni (fase Riepilogo) */
 .azioni{ margin-top:16px; }
 .azioni-lista{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }

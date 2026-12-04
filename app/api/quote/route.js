@@ -24,7 +24,7 @@ import {
 //   lat, lng,
 //   spesaAnnua, consumoAnnuoKwh,
 //   f1Pct, f2Pct, f3Pct,          // ripartizione consumi, sommano a 100
-//   perditeSistemaPct (0-50, default 12),
+//   perditeSistemaPct (0-50, default 14),
 //   inclinazioneGradi, orientamentoGradi,  // pannelli: 0-90° e -180/+180° (0 = Sud, +90 = Ovest, -90 = Est)
 //   pvgisLat?, pvgisLng?,         // posizione del tetto confermata in anteprima satellitare
 //                                 // (se assente si usano lat/lng dell'azienda)

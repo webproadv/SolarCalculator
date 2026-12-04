@@ -476,9 +476,9 @@ export default function Page() {
   // Geometria dei pannelli, richiesta dopo aver centrato la mappa sul tetto e
   // usata per il calcolo della produzione con PVGIS: inclinazione 0-90° e
   // orientamento -180/+180° (0 = Sud, +90 = Ovest, -90 = Est).
-  const [inclinazionePannelli, setInclinazionePannelli] = useState("25");
+  const [inclinazionePannelli, setInclinazionePannelli] = useState("10");
   const [orientamentoPannelli, setOrientamentoPannelli] = useState("0");
-  const [perditeSistema, setPerditeSistema] = useState("12"); // % perdite di sistema usate da PVGIS
+  const [perditeSistema, setPerditeSistema] = useState("14"); // % perdite di sistema usate da PVGIS
   // Anteprima della produzione specifica (kWh/kWp annui) calcolata da PVGIS per
   // la geometria indicata: l'utente può cambiare inclinazione/orientamento e
   // ricalcolare l'anteprima finché non è soddisfatto, poi conferma. Solo dopo la
@@ -576,7 +576,9 @@ export default function Page() {
       if (saved.company) setCompany(saved.company);
       // Ripristina inclinazione/orientamento usati nel progetto (se presenti).
       const ipSalvate = saved.quote?.input;
-      if (Number.isFinite(ipSalvate?.inclinazioneGradi)) setInclinazionePannelli(String(ipSalvate.inclinazioneGradi));
+      // Un progetto salvato conserva i valori con cui è stato calcolato: i 25° e 12%
+      // di ripiego sono i vecchi predefiniti, non quelli dei nuovi preventivi.
+      setInclinazionePannelli(String(Number.isFinite(ipSalvate?.inclinazioneGradi) ? ipSalvate.inclinazioneGradi : 25));
       if (Number.isFinite(ipSalvate?.orientamentoGradi)) setOrientamentoPannelli(String(ipSalvate.orientamentoGradi));
       // progetti salvati prima del campo "Perdite di sistema": valeva sempre 12%
       setPerditeSistema(String(Number.isFinite(ipSalvate?.pvgisIpotesi?.perditePct) ? ipSalvate.pvgisIpotesi.perditePct : 12));
@@ -598,9 +600,9 @@ export default function Page() {
               body: JSON.stringify({
                 lat: quoteSalvato.input.lat,
                 lng: quoteSalvato.input.lng,
-                inclinazioneGradi: quoteSalvato.input.inclinazioneGradi,
+                inclinazioneGradi: quoteSalvato.input.inclinazioneGradi ?? 25,
                 orientamentoGradi: quoteSalvato.input.orientamentoGradi,
-                perditeSistemaPct: quoteSalvato.input.pvgisIpotesi?.perditePct,
+                perditeSistemaPct: quoteSalvato.input.pvgisIpotesi?.perditePct ?? 12,
               }),
             });
             const pv = await rp.json();
@@ -1227,7 +1229,7 @@ export default function Page() {
       )}
 
       {!progettoCaricamento && (
-        <div className="wizard" hidden={!FASI_DATI.includes(fase)}>
+        <div className={fase === "sito" ? "wizard wizard-largo" : "wizard"} hidden={!FASI_DATI.includes(fase)}>
           <div className="card" hidden={fase !== "azienda"}>
               <h3>Dati azienda</h3>
               <p className="card-note">Inserisci la Partita IVA: recuperiamo automaticamente ragione sociale e indirizzo (puoi correggerli).</p>
@@ -1326,76 +1328,70 @@ export default function Page() {
             </div>
 
           {sitoVisitato && company && (
-            <div className="card" hidden={fase !== "sito"}>
-                  <div className="field">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-                      <label style={{ marginBottom: 0 }}>Anteprima foto satellitare</label>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={ricentraSatPreview}>
-                        ↺ Ricentra su indirizzo
-                      </button>
-                    </div>
-                    <p className="hint" style={{ marginTop: 2, marginBottom: 8 }}>
-                      Trascina per spostare l&apos;inquadratura e usa +/− per lo zoom: verrà usata questa stessa vista per generare la foto satellitare nella schermata dei calcoli e nel PDF.
-                    </p>
-                    {coordValide ? (
-                      <SatellitePreviewMap key={satMapKey} lat={Number(company.lat)} lng={Number(company.lng)} onViewChange={setSatView} />
-                    ) : (
-                      <p className="hint">Inserisci le coordinate (o usa &quot;Trova coordinate&quot;) per vedere l&apos;anteprima satellitare.</p>
-                    )}
+            <div className="card sito-card" hidden={fase !== "sito"}>
+              <div className="sito-griglia">
+                <div className="sito-mappa">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                    <h4 style={{ margin: 0 }}>Foto satellitare del sito</h4>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={ricentraSatPreview}>
+                      ↺ Ricentra su indirizzo
+                    </button>
                   </div>
+                  <p className="hint sito-nota">Trascina e usa +/− per inquadrare il tetto: la stessa vista comparirà nei calcoli e nel PDF.</p>
+                  {coordValide ? (
+                    <SatellitePreviewMap key={satMapKey} lat={Number(company.lat)} lng={Number(company.lng)} onViewChange={setSatView} />
+                  ) : (
+                    <p className="hint">Inserisci le coordinate (o usa &quot;Trova coordinate&quot;) per vedere l&apos;anteprima satellitare.</p>
+                  )}
+                  <div className="sito-bussola">
+                    <OrientamentoDial value={orientamentoPannelli} onChange={setOrientamentoPannelli} size={144} />
+                  </div>
+                </div>
 
-                  <div style={{ marginTop: 18, paddingTop: 18, borderTop: "1px solid var(--border)" }}>
-                    <h4 style={{ margin: "0 0 4px" }}>Pannelli: inclinazione, orientamento e perdite di sistema</h4>
-                    <p className="hint" style={{ marginTop: 0 }}>
-                      Quando la mappa inquadra il tetto giusto, indica come saranno posizionati i pannelli e le perdite di sistema: la produzione dell&apos;impianto viene calcolata con PVGIS su questa posizione e con questi valori.
-                    </p>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                      <div className="field">
-                        <label>Inclinazione pannelli (°)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          max="90"
-                          step="1"
-                          placeholder="es. 25"
-                          value={inclinazionePannelli}
-                          onChange={(e) => setInclinazionePannelli(e.target.value)}
-                        />
-                        <p className="hint">Da 0° (orizzontale) a 90° (verticale). Tipico: 25°.</p>
-                      </div>
-                      <div className="field">
-                        <label>Orientamento (gradi)</label>
-                        <input
-                          type="number"
-                          min="-180"
-                          max="180"
-                          step="1"
-                          placeholder="0 = Sud"
-                          value={orientamentoPannelli}
-                          onChange={(e) => setOrientamentoPannelli(e.target.value)}
-                        />
-                        <p className="hint">0 = Sud, +90 = Ovest, −90 = Est, ±180 = Nord. Oppure clicca sulla bussola qui sotto.</p>
-                      </div>
+                <div className="sito-campi">
+                  <h4 style={{ margin: "0 0 4px" }}>Pannelli e produzione</h4>
+                  <p className="hint sito-nota">La produzione viene calcolata con PVGIS sulla posizione inquadrata e con questi valori.</p>
+                  <div className="sito-tre">
+                    <div className="field">
+                      <label>Inclinazione (°)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="90"
+                        step="1"
+                        placeholder="es. 10"
+                        value={inclinazionePannelli}
+                        onChange={(e) => setInclinazionePannelli(e.target.value)}
+                      />
                     </div>
-                    <div className="field" style={{ maxWidth: 260 }}>
-                      <label>Perdite di sistema (%)</label>
+                    <div className="field">
+                      <label>Orientamento (°)</label>
+                      <input
+                        type="number"
+                        min="-180"
+                        max="180"
+                        step="1"
+                        placeholder="0 = Sud"
+                        value={orientamentoPannelli}
+                        onChange={(e) => setOrientamentoPannelli(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Perdite (%)</label>
                       <input
                         type="number"
                         min="0"
                         max="50"
                         step="0.5"
-                        placeholder="es. 12"
+                        placeholder="es. 14"
                         value={perditeSistema}
                         onChange={(e) => setPerditeSistema(e.target.value)}
                       />
-                      <p className="hint">Cavi, inverter, sporcizia, ombreggiamenti, mismatch… Lo standard PVGIS è 14%; per impianti industriali ben progettati si usa spesso 10–12%.</p>
                     </div>
-                    <div style={{ marginTop: 6 }}>
-                      <p className="hint" style={{ textAlign: "center", marginBottom: 4 }}>
-                        Bussola (nord in alto, come sulla mappa): clicca o trascina nella direzione verso cui è rivolta la falda.
-                      </p>
-                      <OrientamentoDial value={orientamentoPannelli} onChange={setOrientamentoPannelli} />
-                    </div>
+                  </div>
+                  <p className="hint sito-legenda">
+                    <b>Inclinazione</b>: 0° orizzontale, 90° verticale (predefinito 10°). <b>Orientamento</b>: 0 = Sud, +90 = Ovest, −90 = Est, ±180 = Nord; puoi anche cliccare o trascinare sulla bussola (nord in alto) verso la direzione della falda. <b>Perdite di sistema</b> (cavi, inverter, sporcizia, ombre): predefinito 14%, lo standard PVGIS.
+                  </p>
                     {(!inclinazioneValida || !orientamentoValido || !perditeValide) && (
                       <div className="error-box">Inclinazione tra 0° e 90°, orientamento tra −180° e +180°, perdite di sistema tra 0% e 50%.</div>
                     )}
@@ -1417,7 +1413,7 @@ export default function Page() {
                       <div
                         style={{
                           marginTop: 12,
-                          padding: "12px 14px",
+                          padding: "10px 14px",
                           border: "1px solid var(--border)",
                           borderRadius: 8,
                           opacity: anteprimaAggiornata ? 1 : 0.55,
@@ -1433,7 +1429,7 @@ export default function Page() {
                           Inclinazione {pvgisAnteprima.ipotesi?.inclinazioneGradi}° · {pvgisAnteprima.ipotesi?.orientamento} · Free standing · perdite {pvgisAnteprima.ipotesi?.perditePct}%
                         </div>
                         {Array.isArray(pvgisAnteprima.mensile) && pvgisAnteprima.mensile.length === 12 && (
-                          <div style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 56, marginTop: 10 }}>
+                          <div style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 52, marginTop: 8 }}>
                             {pvgisAnteprima.mensile.map((v, i) => {
                               const max = Math.max(...pvgisAnteprima.mensile);
                               return (
@@ -1457,8 +1453,8 @@ export default function Page() {
                         Calcola l&apos;anteprima per vedere la produzione media annua per kWp: puoi cambiare i gradi e ricalcolare finché il dato non ti soddisfa. Solo dopo la conferma si procede con i calcoli.
                       </p>
                     )}
-                  </div>
-
+                </div>
+              </div>
             </div>
           )}
 
