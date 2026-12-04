@@ -69,7 +69,11 @@ export default function Shell({ gruppi = [], attiva, onSelect, titolo, sottotito
           <div className="side-user">
             <UserButton afterSignOutUrl="/sign-in" />
           </div>
-          <div className="side-made">Made by Maurizio Galli</div>
+          <div className="side-made">
+            Made by Maurizio Galli
+            <a href="mailto:m.galli@3gtrade.it">m.galli@3gtrade.it</a>
+            <a href="tel:+393391860201">339.1860201</a>
+          </div>
         </div>
       </aside>
 

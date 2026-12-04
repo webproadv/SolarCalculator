@@ -3352,6 +3352,7 @@ function PrintReport({
           <div className="pr-contact-role">Business Energy Advisor</div>
           <div className="pr-contact-rows">
             <span><b>Tel.</b> +39 3391860201</span>
+            <span><b>Email</b> m.galli@3gtrade.it</span>
           </div>
         </div>
 
