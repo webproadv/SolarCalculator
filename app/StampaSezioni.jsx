@@ -366,7 +366,7 @@ export function SezioneBusinessPlan({ lettera, pagina, totale, consulente, compa
       <p className="pr-note" style={{ margin: "4px 0 0", fontSize: 7.5 }}>
         Importi dell&apos;anno indicato, in euro di quell&apos;anno; il cumulato è in euro di oggi (svalutazione {IPOTESI.svalutazionePct}% l&apos;anno) e parte dall&apos;investimento.
         GSE e CER durano {IPOTESI.durataGseAnni} anni; CER: {BUSINESS_PLAN.quotaCerPct}% dell&apos;energia ceduta a {grp(BUSINESS_PLAN.tariffaCer, 2)} €/kWh costanti. Costi di gestione: {BUSINESS_PLAN.costiGestionePct}% l&apos;anno del valore dell&apos;impianto ({eur(bp.costiAnnui)}), costanti.
-        Pannelli −{IPOTESI.degradoPct}% l&apos;anno, tariffe energetiche e GSE +{IPOTESI.aumentoTariffePct}% l&apos;anno.
+        Pannelli −{IPOTESI.degradoPct}% l&apos;anno, tariffe energetiche +{IPOTESI.aumentoTariffePct}% l&apos;anno, tariffa GSE +{IPOTESI.aumentoGsePct}% l&apos;anno.
       </p>
 
       <PdfFooter pagina={pagina} totale={totale} consulente={consulente} />

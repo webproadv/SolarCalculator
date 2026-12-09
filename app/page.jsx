@@ -278,7 +278,7 @@ function buildAcquistoFieldMap({
     fmtNumIt(econ.spesaAnnuaNetta, 2),               // impen ("SPESA ANNUA IVA ESCLUSA")
     fmtNumIt(econ.prezzoMedio, 2),                   // prene ("COSTO KW IVA ESCLUSA")
     fmtNumIt(consumoAnnuoKwh * 25, 0),               // consu ("CONSUMO KW ANNUI*25")
-    fmtNumIt(spesa25, 2),                            // spesaen (spesa a 25 anni con tariffe +5% annue, euro di oggi)
+    fmtNumIt(spesa25, 2),                            // spesaen (spesa a 25 anni con tariffe +4% annue, euro di oggi)
     fmtNumIt(ask.potenzaDisponibile, 1),             // potd ("POTENZA DISPONIBILE")
     ask.fornitore,                                   // gest ("FORNITORE")
     "380",                                           // tens
@@ -2176,7 +2176,7 @@ function Dashboard({
     tariffaCER: quote.input.tariffaCER,
   });
 
-  // Rientro con degrado dei pannelli, tariffe +5%, GSE/CER e svalutazione (euro di oggi).
+  // Rientro con degrado dei pannelli, tariffe +4%, GSE +1%, CER e svalutazione (euro di oggi).
   const componentiBenefici = { risparmioBolletta: econ.risparmioBolletta, ricavoGSE: econ.ricavoGSE, ricavoCER: econ.ricavoCER };
   const payback = rientroProiettato(costoImpianto, componentiBenefici);
   const serieB = serieBenefici(componentiBenefici);

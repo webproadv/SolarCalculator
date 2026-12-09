@@ -274,7 +274,7 @@ export default function AcquistoSection({
           <div className="card" style={{ marginTop: 16 }}>
             <h3>Proposta di acquisto</h3>
             <div className="card-note">
-              Il PDF Acquisto riporta spesa e benefici a 25 anni con le stesse ipotesi (tariffe +5% l&apos;anno, degrado pannelli, GSE e CER, euro di oggi). Non riporta gli effetti fiscali.
+              Il PDF Acquisto riporta spesa e benefici a 25 anni con le stesse ipotesi (tariffe energia +4% l&apos;anno, GSE +1% l&apos;anno, degrado pannelli, CER, euro di oggi). Non riporta gli effetti fiscali.
             </div>
             <button type="button" className="acq-pdf" onClick={onPdf} disabled={pdfLoading}>
               {pdfLoading ? "Creazione in corso…" : "📄 Genera PDF Acquisto"}

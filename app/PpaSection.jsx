@@ -383,7 +383,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
       )}
 
       <div className="hint" style={{ marginTop: 14 }}>
-        Come si calcola: ricavo annuo = (kWh F1 venduti × tariffa fissa) + ((produzione totale − kWh F1 venduti) × tariffa GSE) · tempo di rientro = anni in cui i ricavi cumulati (pannelli −0,5% l'anno, GSE +5% l'anno, euro di oggi con svalutazione 1,5%) coprono (costo effettivo − anticipo); il ricavo annuo qui sopra è quello del primo anno · tariffa necessaria = ((costo effettivo − anticipo) ÷ anni di rientro − ricavo GSE annuo) ÷ kWh F1 venduti. I kWh F1 venduti si calcolano mese per mese: per ogni mese il minore tra produzione dell&apos;impianto e consumo F1 in bolletta; la somma dei 12 mesi è il totale. Valori IVA esclusa.
+        Come si calcola: ricavo annuo = (kWh F1 venduti × tariffa fissa) + ((produzione totale − kWh F1 venduti) × tariffa GSE) · tempo di rientro = anni in cui i ricavi cumulati (pannelli −0,5% l'anno, GSE +1% l'anno, euro di oggi con svalutazione 1,5%) coprono (costo effettivo − anticipo); il ricavo annuo qui sopra è quello del primo anno · tariffa necessaria = ((costo effettivo − anticipo) ÷ anni di rientro − ricavo GSE annuo) ÷ kWh F1 venduti. I kWh F1 venduti si calcolano mese per mese: per ogni mese il minore tra produzione dell&apos;impianto e consumo F1 in bolletta; la somma dei 12 mesi è il totale. Valori IVA esclusa.
       </div>
     </section>
   );

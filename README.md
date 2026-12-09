@@ -224,9 +224,9 @@ Il pulsante **"Stampa analisi"** apre prima una finestra di scelta (`StampaDialo
 Tutti i calcoli a più anni (dashboard e PDF) usano le ipotesi di `lib/proiezione.js` (`IPOTESI`), modificabili in un solo punto:
 
 - pannelli: perdita di efficienza 0,5% l'anno (kWh in calo, quindi anche energia immessa);
-- tariffe energetiche: +5% l'anno (cresce il risparmio in bolletta e la spesa "senza impianto");
+- tariffe energetiche (costo dell'energia acquistata dalla rete): +4% l'anno (cresce il risparmio in bolletta e la spesa "senza impianto");
 - denaro: svalutazione 1,5% l'anno (ISTAT): i saldi e i totali sono in **euro di oggi** (flusso dell'anno n ÷ 1,015^n); il rientro si calcola su questi flussi;
-- contributo GSE: +5% l'anno per 20 anni; contributo CER: tariffa fissa per 20 anni (poi zero);
+- contributo GSE: +1% l'anno per 20 anni; contributo CER: tariffa fissa per 20 anni (poi zero);
 - l'anno 1 coincide con i valori di partenza: aumenti e degrado partono dall'anno 2.
 
 Dove si applicano: "Vantaggi economici" (rientro e card "Benefici nel tempo"), Acquisto diretto (con ammortamento ordinario sempre incluso e iperammortamento opzionale; tabella con saldo senza/con ammortamento), Noleggio operativo (benefici che crescono, rata fissa), PPA (ricavi: tariffa fissa sui kWh F1 in calo + GSE crescente; lato cliente: spesa senza impianto crescente), PDF analisi, campi `spesaen`, `risp25`, `aum`, `istat` e `payback` del PDF Acquisto (Otter).
