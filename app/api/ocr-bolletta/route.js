@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 
+// La lettura di un PDF di più pagine può richiedere più tempo di una foto.
+export const maxDuration = 60;
+
 // Estrae i dati di consumo (fasce F1/F2/F3, consumo annuo, spesa annua,
-// andamento mensile) da una foto di bolletta elettrica italiana usando un
-// modello Claude con visione. Richiede ANTHROPIC_API_KEY.
+// andamento mensile) da una foto o da un PDF di bolletta elettrica italiana
+// usando un modello Claude con visione. Il PDF viene inviato al modello come
+// documento (testo + pagine come immagini), senza conversioni lato server. Richiede ANTHROPIC_API_KEY.
 // Se la key non è configurata, ritorna null: il frontend passa
 // automaticamente all'inserimento manuale.
 //
@@ -127,6 +131,20 @@ const PROMPT_TEXT =
   "3. CONSUMO ANNUO (consumo_annuo_kwh): cerca un totale esplicito (es. 'consumo annuo', 'kWh fatturati negli ultimi 12 mesi', totale di un riepilogo annuale). Se non c'è un totale esplicito ma riesci a leggere per intero (tutti e 12 i mesi) il punto 1, puoi calcolare il totale annuo sommandone i valori.\n\n" +
   "4. SPESA ANNUA (spesa_annua_euro): SOLO se la bolletta riporta esplicitamente un importo totale su base annua. Se riporta solo un importo periodico (mensile, bimestrale, ecc.), NON moltiplicare né estrapolare tu il totale annuo: lascia il campo a null.\n\n" +
   "Usa null solo per i singoli valori che non riesci proprio a distinguere dalla foto (non per svuotare l'intera risposta): se il grafico/tabella dei consumi è visibile e leggibile, anche solo in parte o solo a grandi linee, riporta comunque in andamento_consumi i mesi e le stime (anche percentuali) che riesci a ricavare, impostando confidence \"bassa\" o \"media\" per segnalare l'incertezza — NON lasciare andamento_consumi vuoto solo perché la lettura richiede delle stime visive invece di numeri esatti: è il caso normale per questo tipo di grafico. Usa confidence \"bassa\" con andamento_consumi vuoto SOLO se la foto è davvero sfocata, tagliata o il grafico/tabella dei consumi non è per nulla visibile.";
+
+// Aggiunta al prompt quando la bolletta arriva come PDF (di solito scaricato
+// dal portale del fornitore: testo digitale, più pagine).
+const PROMPT_PDF =
+  "NOTA: la bolletta è un PDF (probabilmente scaricato dal portale del fornitore), quindi può avere più pagine e il testo è digitale: " +
+  "leggi i numeri esattamente come scritti. Controlla TUTTE le pagine: il riepilogo dei consumi, la tabella delle letture/fasce (F1, F2, F3) e il grafico 'andamento dei consumi' possono trovarsi in pagine diverse dal totale da pagare. " +
+  "Se più periodi di fatturazione compaiono nello stesso PDF, usa quello più recente per le fasce e tutti i mesi che riesci a leggere per l'andamento.\n\n";
+
+const MAX_PDF_BYTES = 4 * 1024 * 1024; // limite del corpo delle funzioni su Vercel: ~4,5 MB
+
+function isPdf(file, arrayBuffer) {
+  const head = Buffer.from(arrayBuffer.slice(0, 5)).toString("latin1");
+  return head === "%PDF-" || file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
+}
 
 async function preprocessImage(arrayBuffer, mediaType) {
   try {
@@ -273,11 +291,26 @@ export async function POST(req) {
   const form = await req.formData();
   const file = form.get("bolletta");
   if (!file) {
-    return NextResponse.json({ error: "Nessuna immagine ricevuta." }, { status: 400 });
+    return NextResponse.json({ error: "Nessun file ricevuto." }, { status: 400 });
   }
 
   const arrayBuffer = await file.arrayBuffer();
-  const { base64, mediaType } = await preprocessImage(arrayBuffer, file.type);
+  const pdf = isPdf(file, arrayBuffer);
+  if (pdf && arrayBuffer.byteLength > MAX_PDF_BYTES) {
+    return NextResponse.json(
+      { error: "Il PDF supera i 4 MB: caricane una versione più leggera (es. solo le pagine con i consumi) oppure una foto." },
+      { status: 413 },
+    );
+  }
+  const sorgente = pdf
+    ? {
+        type: "document",
+        source: { type: "base64", media_type: "application/pdf", data: Buffer.from(arrayBuffer).toString("base64") },
+      }
+    : await preprocessImage(arrayBuffer, file.type).then(({ base64, mediaType }) => ({
+        type: "image",
+        source: { type: "base64", media_type: mediaType, data: base64 },
+      }));
 
   try {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -289,15 +322,15 @@ export async function POST(req) {
       },
       body: JSON.stringify({
         model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5-20250929",
-        max_tokens: 2000,
+        max_tokens: 3000,
         tools: [TOOL_SCHEMA],
         tool_choice: { type: "tool", name: TOOL_NAME },
         messages: [
           {
             role: "user",
             content: [
-              { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } },
-              { type: "text", text: PROMPT_TEXT },
+              sorgente,
+              { type: "text", text: (pdf ? PROMPT_PDF : "") + PROMPT_TEXT },
             ],
           },
         ],

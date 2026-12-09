@@ -1,6 +1,6 @@
 # SolarCalculator
 
-MVP della webapp di preventivazione fotovoltaica: partendo da Partita IVA, foto della bolletta (fasce F1/F2/F3, consumo annuo e spesa annua), calcola la geometria del tetto (Google Solar API), dimensiona impianto e accumulo, stima autoconsumo/immesso in rete e il beneficio economico annuo (risparmio + vendita energia GSE + CER). Impianto, accumulo e costo proposti restano sempre modificabili a mano in dashboard.
+MVP della webapp di preventivazione fotovoltaica: partendo da Partita IVA, foto o PDF della bolletta (fasce F1/F2/F3, consumo annuo e spesa annua), calcola la geometria del tetto (Google Solar API), dimensiona impianto e accumulo, stima autoconsumo/immesso in rete e il beneficio economico annuo (risparmio + vendita energia GSE + CER). Impianto, accumulo e costo proposti restano sempre modificabili a mano in dashboard.
 
 Deriva dalla bozza di progetto discussa in chat — vedi lì per architettura completa, formule e roadmap.
 
@@ -22,6 +22,9 @@ Prezzo impianto, benefici annui, flusso di cassa e proiezione a 25 anni, con eff
 (nessuno, ammortamento ordinario, iperammortamento 2026). Componente: `app/AcquistoSection.jsx`;
 calcoli e parametri normativi (scaglioni, massimali, coefficiente accumulo, soglia 105%): `lib/calc.js`, costante `IPER`.
 
+### Bolletta in foto o PDF (step Consumi)
+Nello step "Consumi" si può caricare una **foto** (anche scattata dal cellulare) oppure il **PDF** scaricato dal portale del fornitore, anche trascinandolo nell'area tratteggiata. Il PDF viene inviato così com'è a Claude (documento: testo digitale + pagine come immagini, tutte le pagine) da `/api/ocr-bolletta`, con la stessa estrazione di fasce, consumo annuo, spesa e andamento mensile delle foto; la tabella mensile va comunque verificata e confermata. Limite: PDF fino a 4 MB (limite del corpo delle funzioni su Vercel), altrimenti l'app lo segnala e suggerisce una foto o un PDF più leggero. Richiede `ANTHROPIC_API_KEY`.
+
 ## Stato attuale
 
 Questo è un **MVP funzionante in "modalità demo"**: senza le chiavi API configurate, ogni step usa dati di esempio (con banner `DATI DI ESEMPIO` in dashboard) così l'intero flusso — dal form ai risultati — è testabile end-to-end da subito. Con le chiavi configurate (vedi sotto), ogni step passa a dati reali.
@@ -39,7 +42,7 @@ Configurale nel progetto Vercel (Settings → Environment Variables) o in un fil
 | `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` | Anteprima satellitare interattiva nello step Azienda (Mapbox GL JS, eseguita nel browser: richiede un token esposto lato client, da cui il prefisso `NEXT_PUBLIC_`) — stesso valore di `MAPBOX_ACCESS_TOKEN`, un token pubblico Mapbox è pensato per essere esposto | L'anteprima interattiva non compare (messaggio informativo al suo posto); la foto satellitare finale in dashboard/PDF viene comunque generata da `MAPBOX_ACCESS_TOKEN` con l'inquadratura calcolata automaticamente |
 | `APIFY_API_TOKEN` | Lookup ragione sociale/indirizzo da Partita IVA tramite l'actor Apify `dltik/italy-company-registry-scraper` (Registro Imprese/VIES) — fonte preferita; se non trova l'azienda si prova in automatico `jungle_synthesizer/italy-registroimprese-bilanci-scraper` (ufficiocamerale.it, più lento: 30–90 s). Se falliscono entrambi (e `OPENAPI_KEY` è assente o fallisce) il form propone l'**"✍️ Inserimento Manuale"** dei dati azienda | Se assente, si usa `OPENAPI_KEY` come alternativa |
 | `OPENAPI_KEY` | Lookup ragione sociale/indirizzo da Partita IVA (openapi.com) — fallback se `APIFY_API_TOKEN` non è configurato | Usa un&apos;azienda di esempio con la P.IVA che hai inserito |
-| `ANTHROPIC_API_KEY` | Lettura automatica del grafico F1/F2/F3 dalla foto bolletta (Claude Vision) | L&apos;utente inserisce le percentuali manualmente con gli slider |
+| `ANTHROPIC_API_KEY` | Lettura automatica di consumi e fasce F1/F2/F3 da foto o PDF della bolletta (Claude Vision) | L&apos;utente inserisce le percentuali manualmente con gli slider |
 | `ANTHROPIC_MODEL` | Facoltativa, default `claude-sonnet-4-5-20250929` (più accurato di un modello Haiku nel leggere bollette con layout e grafici molto variabili) | — |
 | `GOOGLE_SHEETS_CLIENT_EMAIL` | Email del Service Account Google usato dal bottone **"📤 Pipe"** (lista progetti) per aggiungere righe al foglio lead del team — vedi sezione dedicata sotto | Il bottone "Pipe" mostra un errore ("Integrazione Google Sheets non configurata") invece di inviare il lead; il resto dell'app non ne risente |
 | `GOOGLE_SHEETS_PRIVATE_KEY` | Chiave privata (PEM) dello stesso Service Account | Come sopra |

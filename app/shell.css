@@ -264,3 +264,4 @@
 }
 .nota-indicativa{ margin:2px 0 0 !important; font-size:11.5px !important; color:var(--c-warn, #9a6a00) !important; font-weight:600; }
 .pr-footer-ind{ font-size:8px; color:#6b756e; text-align:center; flex:1; }
+.dropzone-pdf{ font-size:14px; line-height:1.6; margin:0; } .dropzone-pdf small{ color:var(--ink-soft); font-size:12px; }

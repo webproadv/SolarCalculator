@@ -520,6 +520,7 @@ export default function Page() {
   // o non letto con sufficiente certezza — vedi monthlyConsumoFromQuote.
   const [ocrMonthlyKwh, setOcrMonthlyKwh] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [previewPdf, setPreviewPdf] = useState(null); // nome del PDF caricato (anteprima come scheda)
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
 
@@ -850,7 +851,9 @@ export default function Page() {
 
   async function onBollettaUpload(file) {
     if (!file) return;
-    setPreview(URL.createObjectURL(file));
+    const èPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
+    setPreview(èPdf ? null : URL.createObjectURL(file));
+    setPreviewPdf(èPdf ? file.name || "bolletta.pdf" : null);
     setOcrLoading(true);
     setOcrNote("");
     setOcrMonthlyKwh(null);
@@ -953,7 +956,7 @@ export default function Page() {
         setOcrNote(
           letti.length
             ? `Valori letti automaticamente dalla bolletta (${letti.join(", ")} — confidenza: ${data.confidence || "n/d"}). Controlla e correggi la tabella qui sotto, poi conferma.`
-            : `Non è stato possibile leggere valori affidabili dalla foto (confidenza: ${data.confidence || "n/d"}). Compila la tabella manualmente.`
+            : `Non è stato possibile leggere valori affidabili dalla bolletta (confidenza: ${data.confidence || "n/d"}). Compila la tabella manualmente.`
         );
       }
     } catch (err) {
@@ -1471,7 +1474,7 @@ export default function Page() {
           <div className="card" hidden={fase !== "consumi"}>
               <h3>Consumi e spesa energetica</h3>
               <p className="card-note">
-                Carica una foto della bolletta oppure inserisci i consumi mensili: consumo annuo totale e ripartizione F1/F2/F3 vengono calcolati automaticamente. Indica anche la spesa energetica annua, la produzione annua del tuo riferimento FV e i giorni lavorativi settimanali dell&apos;azienda.
+                Carica una foto o il PDF della bolletta oppure inserisci i consumi mensili: consumo annuo totale e ripartizione F1/F2/F3 vengono calcolati automaticamente. Indica anche la spesa energetica annua, la produzione annua del tuo riferimento FV e i giorni lavorativi settimanali dell&apos;azienda.
               </p>
 
               <div className="mode-tabs">
@@ -1480,7 +1483,7 @@ export default function Page() {
                   className={`mode-tab ${bollettaMode === "foto" ? "active" : ""}`}
                   onClick={() => setBollettaMode("foto")}
                 >
-                  📷 Foto bolletta
+                  📷 Foto o PDF bolletta
                 </button>
                 <button
                   type="button"
@@ -1495,7 +1498,7 @@ export default function Page() {
                 <>
                   <div className="upload-actions">
                     <button type="button" className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
-                      📁 Carica foto
+                      📁 Carica foto o PDF
                     </button>
                     <button type="button" className="btn btn-ghost" onClick={() => cameraInputRef.current?.click()}>
                       📸 Scatta foto
@@ -1511,16 +1514,18 @@ export default function Page() {
                       onBollettaUpload(e.dataTransfer.files?.[0]);
                     }}
                   >
-                    {preview ? (
+                    {previewPdf ? (
+                      <p className="dropzone-pdf">📄 <b>{previewPdf}</b><br /><small>PDF caricato: clicca per sceglierne un altro</small></p>
+                    ) : preview ? (
                       <img src={preview} alt="Anteprima bolletta caricata" />
                     ) : (
-                      <p>Trascina qui la foto della bolletta, o clicca per scegliere un file</p>
+                      <p>Trascina qui la foto o il PDF della bolletta, o clicca per scegliere un file</p>
                     )}
                   </div>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,application/pdf,.pdf"
                     hidden
                     onChange={(e) => onBollettaUpload(e.target.files?.[0])}
                   />
