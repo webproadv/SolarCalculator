@@ -257,3 +257,10 @@
   .pr-compact .pr-noleggio-highlight{ margin-top:6px !important; padding-top:6px !important; padding-bottom:6px !important; }
   .pr-compact .pr-note{ margin-top:3px !important; }
 }
+@media print{
+  .pr-bp-table{ font-size:7px !important; }
+  .pr-bp-table th, .pr-bp-table td{ padding:1.6px 3px !important; line-height:1.15; }
+  .pr-bp-table thead th{ font-size:6.5px !important; text-align:center; }
+}
+.nota-indicativa{ margin:2px 0 0 !important; font-size:11.5px !important; color:var(--c-warn, #9a6a00) !important; font-weight:600; }
+.pr-footer-ind{ font-size:8px; color:#6b756e; text-align:center; flex:1; }

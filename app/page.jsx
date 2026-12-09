@@ -11,10 +11,10 @@ import AcquistoSection from "./AcquistoSection";
 import Logo from "./Logo";
 import PdfFooter from "./PdfFooter";
 import PpaPrintReport from "./PpaPrintReport";
-import { StampaDialog, ConsulenteDialog, SezioneAcquisto, SezionePpa, ProiezioneNoleggioPdf } from "./StampaSezioni";
+import { StampaDialog, ConsulenteDialog, SezioneAcquisto, SezionePpa, SezioneBusinessPlan, ProiezioneNoleggioPdf } from "./StampaSezioni";
 import { CONSULENTI, CONSULENTE_PREDEFINITO, trovaConsulente } from "../lib/consulenti";
 import { IPOTESI, serieBenefici, spesaSenzaImpianto, rientroProiettato, totaleReale, proiezioneNoleggio } from "../lib/proiezione";
-import { descrizioneIpotesi } from "../lib/proiezione";
+import { descrizioneIpotesi, businessPlanImmissione } from "../lib/proiezione";
 import { calcolaPpa, configurazioneOttimale, PPA_DEFAULTS } from "../lib/ppa";
 import {
   DEFAULTS,
@@ -1853,7 +1853,7 @@ function Dashboard({
 
   // "Stampa Analisi": prima si sceglie quali soluzioni inserire e il consulente.
   const [stampaAperta, setStampaAperta] = useState(false);
-  const [stampaSel, setStampaSel] = useState({ acquisto: true, noleggio: true, ppa: true });
+  const [stampaSel, setStampaSel] = useState({ acquisto: true, noleggio: true, ppa: true, business: false, bpTotale: true });
   const [consulenteId, setConsulenteId] = useState(CONSULENTE_PREDEFINITO);
   useEffect(() => {
     try {
@@ -3071,7 +3071,8 @@ function PrintReport({
   const conAcquisto = Boolean(selezione?.acquisto);
   const conNoleggio = Boolean(selezione?.noleggio);
   const conPpa = Boolean(selezione?.ppa) && ppaPronto;
-  const nModi = [conAcquisto, conNoleggio, conPpa].filter(Boolean).length;
+  const conBusiness = Boolean(selezione?.business);
+  const nModi = [conAcquisto, conNoleggio, conPpa, conBusiness].filter(Boolean).length;
   const totalePagine = 5 + extra + nModi;
   const paginaC = 4 + extra;
   let lett = 2; // A, B, C già assegnate (indice dell'ultima)
@@ -3084,12 +3085,14 @@ function PrintReport({
   const sAcq = conAcquisto ? prossima() : null;
   const sNol = conNoleggio ? prossima() : null;
   const sPpa = conPpa ? prossima() : null;
+  const sBp = conBusiness ? prossima() : null;
   const letteraDati = String.fromCharCode(65 + lett + 1);
   const elencoSezioni = [
     "A) Producibilità", "B) Dimensionamento", "C) Andamento mensile",
     sAcq && `${sAcq.lettera}) Acquisto diretto`,
     sNol && `${sNol.lettera}) Noleggio operativo`,
     sPpa && `${sPpa.lettera}) PPA`,
+    sBp && `${sBp.lettera}) Business Plan Immissione`,
     `${letteraDati}) Dati di partenza`,
   ].filter(Boolean).join(", ");
   const analisiAcq = conAcquisto
@@ -3102,6 +3105,17 @@ function PrintReport({
         consumoKwh: quote.input.consumoAnnuoKwh,
         costoAccumuloStimato: batteriaKwh * DEFAULTS.costoKwhBatteria,
         opzioni: opzioniAcquisto,
+      })
+    : null;
+  const bpTotale = selezione?.bpTotale !== false;
+  const bp = conBusiness
+    ? businessPlanImmissione({
+        produzioneKwh: produzioneAnnuaTotaleKwh,
+        autoconsumoKwh: produzioneAnnuaTotaleKwh * (autoconsumoPct / 100),
+        prezzoMedio: econ.prezzoMedio,
+        tariffaGse: quote.input.tariffaGSE,
+        costoImpianto,
+        immissioneTotale: bpTotale,
       })
     : null;
   const oggi = new Date().toLocaleDateString("it-IT");
@@ -3549,6 +3563,19 @@ function PrintReport({
           kwp={kwp}
           produzioneKwh={produzioneAnnuaTotaleKwh}
           f1BollettaKwh={f1BollettaKwh}
+        />
+      )}
+
+      {sBp && (
+        <SezioneBusinessPlan
+          lettera={sBp.lettera}
+          pagina={sBp.pagina}
+          totale={totalePagine}
+          consulente={consulente}
+          company={company}
+          bp={bp}
+          kwp={kwp}
+          immissioneTotale={bpTotale}
         />
       )}
 

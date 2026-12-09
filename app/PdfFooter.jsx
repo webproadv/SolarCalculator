@@ -12,6 +12,7 @@ export default function PdfFooter({ pagina, totale, consulente = CONSULENTI[0] }
           <small>{consulente.telefono} · {consulente.email}</small>
         </span>
       </span>
+      <span className="pr-footer-ind">Calcoli indicativi, non vincolanti</span>
       <span>Pagina {pagina} di {totale}</span>
     </div>
   );

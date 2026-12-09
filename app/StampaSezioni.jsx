@@ -7,7 +7,7 @@
 import PdfFooter from "./PdfFooter";
 import { ACQUISTO_DEFAULTS, IPER } from "../lib/calc";
 import { CONSULENTI } from "../lib/consulenti";
-import { IPOTESI, descrizioneIpotesi } from "../lib/proiezione";
+import { IPOTESI, BUSINESS_PLAN, descrizioneIpotesi } from "../lib/proiezione";
 
 const grp = (v, d = 0) =>
   (Number.isFinite(v) ? v : 0).toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always" });
@@ -18,6 +18,7 @@ export const MODALITA = [
   { id: "acquisto", nome: "Acquisto diretto", nota: "Il cliente compra l'impianto, con ammortamento fiscale" },
   { id: "noleggio", nome: "Noleggio operativo", nota: "Rata mensile, impianto noleggiato" },
   { id: "ppa", nome: "PPA", nota: "Il cliente compra l'energia a tariffa fissa" },
+  { id: "business", nome: "Business Plan Immissione", nota: "Tabella anno per anno su 30 anni: autoconsumo, GSE, CER, costi, flusso di cassa" },
 ];
 
 // Finestra mostrata premendo "Stampa Analisi".
@@ -50,6 +51,15 @@ export function StampaDialog({ aperta, onChiudi, onStampa, selezione, setSelezio
               </label>
             );
           })}
+          {selezione.business && (
+            <label className="stampa-opz" style={{ marginLeft: 26 }}>
+              <input type="checkbox" checked={Boolean(selezione.bpTotale)} onChange={(e) => set("bpTotale", e.target.checked)} />
+              <span>
+                <b>Immissione totale</b>
+                <small>{selezione.bpTotale ? "Tutta la produzione è ceduta: nessun autoconsumo" : "Usa la quota di autoconsumo calcolata per il progetto"}</small>
+              </span>
+            </label>
+          )}
         </fieldset>
 
         <fieldset className="stampa-gruppo">
@@ -295,5 +305,80 @@ export function ProiezioneNoleggioPdf({ prn, anniNoleggio }) {
         Importi dell&apos;anno indicato; saldo cumulato in euro di oggi. {descrizioneIpotesi(IPOTESI)}
       </p>
     </>
+  );
+}
+
+// Business Plan Immissione: 30 anni di autoconsumo, GSE, CER, costi e flusso di cassa.
+export function SezioneBusinessPlan({ lettera, pagina, totale, consulente, company, bp, kwp, immissioneTotale }) {
+  const ANNI = bp.righe.length;
+  const k = (v) => grp(v, 0);
+  const t3 = (v) => (v > 0 ? grp(v, 3) : "—");
+  const e = (v) => (Math.abs(v) < 0.5 ? "—" : grp(v, 0));
+  const saldo = (v) => `${v < 0 ? "− " : ""}${grp(Math.abs(v), 0)}`;
+  const t = bp.totali;
+  return (
+    <div className="pr-page pr-compact pr-bp">
+      <div className="pr-running-header">
+        <span>{company.ragioneSociale}</span>
+        <span>Sezione {lettera} — Business Plan Immissione</span>
+      </div>
+      <h2 className="pr-h2"><span className="pr-section-tag pr-tag-acquisto">{lettera}</span>Business Plan Immissione — {ANNI} anni</h2>
+      <p className="pr-lead" style={{ marginBottom: 8 }}>
+        {immissioneTotale ? "Impianto a immissione totale: tutta l'energia prodotta è ceduta alla rete." : "Impianto con autoconsumo: la quota non autoconsumata è ceduta alla rete."} {grp(kwp, 2)} kWp. Valori IVA esclusa.
+      </p>
+
+      <div className="pb-kpis">
+        <div className="pb-kpi"><span className="v">{bp.costoImpianto > 0 ? eur(bp.costoImpianto) : "—"}</span><span className="l">Investimento</span></div>
+        <div className="pb-kpi"><span className="v">{eur(bp.righe[0].flusso)}</span><span className="l">Flusso di cassa 1° anno</span></div>
+        <div className="pb-kpi"><span className="v">{bp.rientro != null ? `${grp(bp.rientro, 1)} anni` : "—"}</span><span className="l">Rientro (euro di oggi)</span></div>
+        <div className="pb-kpi"><span className="v">{eur(bp.saldoFinale)}</span><span className="l">Saldo a {ANNI} anni (euro di oggi)</span></div>
+      </div>
+
+      <table className="pr-table pr-bp-table">
+        <thead>
+          <tr>
+            <th rowSpan="2">Anno</th>
+            <th colSpan="3" className="num">Autoconsumo</th>
+            <th colSpan="3" className="num">Energia ceduta al GSE</th>
+            <th colSpan="3" className="num">Energia condivisa in CER</th>
+            <th rowSpan="2" className="num">Costi gestione €</th>
+            <th rowSpan="2" className="num">Flusso di cassa €</th>
+            <th rowSpan="2" className="num">Cumulato €</th>
+          </tr>
+          <tr>
+            <th className="num">kWh</th><th className="num">€/kWh</th><th className="num">Risparmio €</th>
+            <th className="num">kWh</th><th className="num">€/kWh</th><th className="num">Ricavo €</th>
+            <th className="num">kWh</th><th className="num">€/kWh</th><th className="num">Ricavo €</th>
+          </tr>
+        </thead>
+        <tbody>
+          {bp.costoImpianto > 0 && (
+            <tr><td>0</td><td colSpan="9" className="num">Investimento</td><td className="num" /><td className="num" /><td className="num">{saldo(-bp.costoImpianto)}</td></tr>
+          )}
+          {bp.righe.map((r) => (
+            <tr key={r.anno}>
+              <td>{r.anno}</td>
+              <td className="num">{r.kwhAutoc > 0 ? k(r.kwhAutoc) : "—"}</td><td className="num">{r.kwhAutoc > 0 ? t3(r.tarAutoc) : "—"}</td><td className="num">{e(r.risparmio)}</td>
+              <td className="num">{k(r.kwhGse)}</td><td className="num">{t3(r.tarGse)}</td><td className="num">{e(r.ricavoGse)}</td>
+              <td className="num">{r.tarCer > 0 ? k(r.kwhCer) : "—"}</td><td className="num">{t3(r.tarCer)}</td><td className="num">{e(r.ricavoCer)}</td>
+              <td className="num">{e(-r.costi)}</td>
+              <td className="num"><b>{saldo(r.flusso)}</b></td>
+              <td className="num">{saldo(r.cumulato)}</td>
+            </tr>
+          ))}
+          <tr className="total">
+            <td>Totale</td><td colSpan="2" /><td className="num">{e(t.risparmio)}</td><td colSpan="2" /><td className="num">{e(t.gse)}</td><td colSpan="2" /><td className="num">{e(t.cer)}</td>
+            <td className="num">{e(-t.costi)}</td><td className="num">{saldo(t.flusso)}</td><td className="num" />
+          </tr>
+        </tbody>
+      </table>
+      <p className="pr-note" style={{ margin: "4px 0 0", fontSize: 7.5 }}>
+        Importi dell&apos;anno indicato, in euro di quell&apos;anno; il cumulato è in euro di oggi (svalutazione {IPOTESI.svalutazionePct}% l&apos;anno) e parte dall&apos;investimento.
+        GSE e CER durano {IPOTESI.durataGseAnni} anni; CER: {BUSINESS_PLAN.quotaCerPct}% dell&apos;energia ceduta a {grp(BUSINESS_PLAN.tariffaCer, 2)} €/kWh costanti. Costi di gestione: {BUSINESS_PLAN.costiGestionePct}% l&apos;anno del valore dell&apos;impianto ({eur(bp.costiAnnui)}), costanti.
+        Pannelli −{IPOTESI.degradoPct}% l&apos;anno, tariffe energetiche e GSE +{IPOTESI.aumentoTariffePct}% l&apos;anno. Dopo il ventesimo anno l&apos;energia ceduta non è remunerata.
+      </p>
+
+      <PdfFooter pagina={pagina} totale={totale} consulente={consulente} />
+    </div>
   );
 }

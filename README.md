@@ -230,3 +230,9 @@ Tutti i calcoli a più anni (dashboard e PDF) usano le ipotesi di `lib/proiezion
 - l'anno 1 coincide con i valori di partenza: aumenti e degrado partono dall'anno 2.
 
 Dove si applicano: "Vantaggi economici" (rientro e card "Benefici nel tempo"), Acquisto diretto (con ammortamento ordinario sempre incluso e iperammortamento opzionale; tabella con saldo senza/con ammortamento), Noleggio operativo (benefici che crescono, rata fissa), PPA (ricavi: tariffa fissa sui kWh F1 in calo + GSE crescente; lato cliente: spesa senza impianto crescente), PDF analisi, campi `spesaen`, `risp25`, `aum`, `istat` e `payback` del PDF Acquisto (Otter).
+
+## Business Plan Immissione (opzione di stampa)
+
+Terza voce nella finestra di "Stampa Analisi": tabella anno per anno da 1 a 30 con autoconsumo (kWh, €/kWh, risparmio), energia ceduta al GSE (kWh, tariffa, ricavo), energia condivisa in CER (70% dell'energia ceduta × 0,07 €/kWh fisso, 20 anni), costi di gestione (1% l'anno del valore dell'impianto, costanti), flusso di cassa e cumulato in euro di oggi. GSE e CER durano 20 anni. Per default è a **immissione totale** (nessun autoconsumo); togliendo la spunta usa la quota di autoconsumo calcolata per il progetto. Calcolo in `businessPlanImmissione()` (`lib/proiezione.js`), pagina in `SezioneBusinessPlan` (`app/StampaSezioni.jsx`).
+
+Ogni pagina dei PDF riporta "Calcoli indicativi, non vincolanti" nel piè di pagina; in dashboard la dicitura sta sotto il titolo di ogni fase.

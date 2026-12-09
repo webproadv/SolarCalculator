@@ -81,6 +81,7 @@ export default function Shell({ gruppi = [], attiva, onSelect, titolo, sottotito
         <header className="app-head screen-only">
           <h1>{titolo}</h1>
           {sottotitolo && <p>{sottotitolo}</p>}
+          <p className="nota-indicativa">Tutti i calcoli sono indicativi e non vincolanti.</p>
         </header>
         <main className="app-content">{children}</main>
         {footer && <footer className="app-foot screen-only">{footer}</footer>}

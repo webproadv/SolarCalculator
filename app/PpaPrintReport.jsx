@@ -179,7 +179,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
           </>
         )}
 
-        <div className="ppa-pageno"><span className="ppa-consulente">{consulente.nome} — {consulente.ruolo} · {consulente.telefono} · {consulente.email}</span><span>Pagina 1 di 2</span></div>
+        <div className="ppa-pageno"><span className="ppa-consulente">{consulente.nome} — {consulente.ruolo} · {consulente.telefono} · {consulente.email}</span><span>Calcoli indicativi, non vincolanti · Pagina 1 di 2</span></div>
       </div>
 
       {/* Pagina 2 — grafico (compatto, a tutta larghezza) e dettaglio delle voci */}
@@ -262,7 +262,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
           Energia F1 venduta = somma dei 12 mesi del minore tra produzione dell&apos;impianto e consumo F1 in bolletta; immissione GSE = produzione − F1 venduta. Opportunità F2/F3: energia diurna oltre F1 × (tariffa di vendita − tariffa GSE), esclusa da rientro, ricavi, ritorno e guadagno netto. Tempo di rientro = anni necessari perché i ricavi cumulati coprano (costo effettivo − anticipo); i ricavi sono calcolati anno per anno con pannelli −0,5% l'anno, GSE +5% l'anno per 20 anni, tariffa PPA fissa, e riportati in euro di oggi (svalutazione 1,5% l'anno); la spesa del cliente senza impianto cresce del 5% l'anno. Ritorno totale = (((ricavo totale + anticipo) ÷ costo effettivo impianto) − 1) × 100; ritorno annuo = ritorno totale ÷ anni dell&apos;accordo. Valori IVA esclusa, indicativi e non vincolanti.
         </p>
 
-        <div className="ppa-pageno"><span className="ppa-consulente">{consulente.nome} — {consulente.ruolo} · {consulente.telefono} · {consulente.email}</span><span>Pagina 2 di 2</span></div>
+        <div className="ppa-pageno"><span className="ppa-consulente">{consulente.nome} — {consulente.ruolo} · {consulente.telefono} · {consulente.email}</span><span>Calcoli indicativi, non vincolanti · Pagina 2 di 2</span></div>
       </div>
     </div>
   );
