@@ -74,6 +74,35 @@ export function StampaDialog({ aperta, onChiudi, onStampa, selezione, setSelezio
   );
 }
 
+// Scelta del solo consulente, prima di generare i PDF Noleggio, Acquisto e PPA.
+export function ConsulenteDialog({ titolo, onChiudi, onConferma, consulenteId, setConsulenteId }) {
+  if (!titolo) return null;
+  return (
+    <div className="modal-overlay screen-only" onClick={onChiudi}>
+      <div className="modal-card" role="dialog" aria-modal="true" aria-label={titolo} onClick={(e) => e.stopPropagation()}>
+        <h3>{titolo}</h3>
+        <p className="modal-desc">Scegli il consulente da indicare nel documento.</p>
+        <fieldset className="stampa-gruppo">
+          <legend>Consulente nel documento</legend>
+          {CONSULENTI.map((c) => (
+            <label key={c.id} className="stampa-opz">
+              <input type="radio" name="consulente-pdf" checked={consulenteId === c.id} onChange={() => setConsulenteId(c.id)} />
+              <span>
+                <b>{c.nome}</b>
+                <small>{c.ruolo} · {c.telefono} · {c.email}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="modal-actions">
+          <button type="button" className="btn btn-ghost" onClick={onChiudi}>Annulla</button>
+          <button type="button" className="btn btn-primary" onClick={onConferma}>Genera PDF</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const ANNI_STAMPA = [1, 2, 3, 5, 7, 10, 12, 15, 20, 25];
 
 // Sezione "Acquisto diretto": cosa spende e cosa incassa il cliente.

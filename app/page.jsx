@@ -11,7 +11,7 @@ import AcquistoSection from "./AcquistoSection";
 import Logo from "./Logo";
 import PdfFooter from "./PdfFooter";
 import PpaPrintReport from "./PpaPrintReport";
-import { StampaDialog, SezioneAcquisto, SezionePpa } from "./StampaSezioni";
+import { StampaDialog, ConsulenteDialog, SezioneAcquisto, SezionePpa } from "./StampaSezioni";
 import { CONSULENTI, CONSULENTE_PREDEFINITO, trovaConsulente } from "../lib/consulenti";
 import { calcolaPpa, configurazioneOttimale, PPA_DEFAULTS } from "../lib/ppa";
 import {
@@ -1859,6 +1859,19 @@ function Dashboard({
     try { window.localStorage.setItem("consulenteId", consulenteId); } catch {}
   }, [consulenteId]);
   const consulente = trovaConsulente(consulenteId);
+  // Scelta del consulente prima dei PDF Noleggio / Acquisto / PPA: "pdf" | "pdf-acquisto" | "ppa" | null
+  const [consulenteAzione, setConsulenteAzione] = useState(null);
+  const TITOLI_CONSULENTE = { pdf: "PDF Noleggio", "pdf-acquisto": "PDF Acquisto", ppa: "PDF PPA" };
+  function confermaConsulente() {
+    const azione = consulenteAzione;
+    flushSync(() => setConsulenteAzione(null));
+    if (azione === "ppa") handleStampaPpa();
+    else eseguiAzioneNoleggio(azione);
+  }
+  function richiediPpa() {
+    if (!ppaPronto) { handleStampaPpa(); return; } // mostra l'avviso e porta alla fase PPA
+    setConsulenteAzione("ppa");
+  }
 
   // Esportazione "CSV Noleggio" / "PDF Noleggio" (stesso formato dati,
   // richiesto dal partner Alaska: vedi buildAlaskaCsv/buildAlaskaFieldMap).
@@ -2305,6 +2318,14 @@ function Dashboard({
         {ppaPdfError && !ppaPronto && <span className="save-feedback error">{ppaPdfError}</span>}
       </div>
 
+      <ConsulenteDialog
+        titolo={consulenteAzione ? TITOLI_CONSULENTE[consulenteAzione] : null}
+        onChiudi={() => setConsulenteAzione(null)}
+        onConferma={confermaConsulente}
+        consulenteId={consulenteId}
+        setConsulenteId={setConsulenteId}
+      />
+
       <StampaDialog
         aperta={stampaAperta}
         onChiudi={() => setStampaAperta(false)}
@@ -2394,9 +2415,9 @@ function Dashboard({
         <h3>Documenti e azioni</h3>
         <div className="azioni-lista">
           <Azione tono="rosso" icona="🖨️" titolo="Stampa Analisi" testo="Analisi energetica completa in PDF" onClick={handleStampa} />
-          <Azione tono="viola" icona="📄" titolo="PDF Noleggio" testo="Proposta di noleggio operativo" onClick={() => eseguiAzioneNoleggio("pdf")} attesa={pdfNoleggioLoading} />
-          <Azione tono="blu" icona="📄" titolo="PDF Acquisto" testo="Proposta di acquisto diretto" onClick={() => eseguiAzioneNoleggio("pdf-acquisto")} attesa={pdfAcquistoLoading} />
-          <Azione tono="teal" icona="📄" titolo="PDF PPA" testo="Vantaggi per il cliente e per noi" onClick={handleStampaPpa} />
+          <Azione tono="viola" icona="📄" titolo="PDF Noleggio" testo="Proposta di noleggio operativo" onClick={() => setConsulenteAzione("pdf")} attesa={pdfNoleggioLoading} />
+          <Azione tono="blu" icona="📄" titolo="PDF Acquisto" testo="Proposta di acquisto diretto" onClick={() => setConsulenteAzione("pdf-acquisto")} attesa={pdfAcquistoLoading} />
+          <Azione tono="teal" icona="📄" titolo="PDF PPA" testo="Vantaggi per il cliente e per noi" onClick={richiediPpa} />
           {String(company.piva || "").replace(/\D/g, "").length === 11 && (
             <Azione tono="ambra" icona="🏛️" titolo="Bandi" testo="Apre Bandi Fotovoltaico con la partita IVA del cliente" href={linkBandi(company.piva)} />
           )}

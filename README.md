@@ -216,4 +216,5 @@ Il pulsante **"Stampa analisi"** apre prima una finestra di scelta (`StampaDialo
 - **Consulente**: scelta tra quelli di `lib/consulenti.js` (Maurizio Galli, Mirko Iovenitti — Sales Director). L'ultima scelta è ricordata in `localStorage` (`consulenteId`). Per aggiungerne uno basta una nuova voce nella lista.
 - La sezione **PPA** è vista dal lato cliente (risparmio, costo energia, flussi di cassa del cliente), non i KPI di 3G Trade. La sezione **Acquisto diretto** usa `analisiAcquisto()` (`lib/calc.js`), la stessa funzione della schermata.
 - Intestazione di pagina: solo il logo 3G Trade. Il consulente compare solo nel piè di pagina (nome, ruolo, telefono, email); nessun URL nel footer.
+- Anche i pulsanti **PDF Noleggio**, **PDF Acquisto** e **PDF PPA** chiedono prima il consulente (`ConsulenteDialog`).
 - Il PDF usa `@page { margin: 0 }` (stile iniettato solo durante la stampa) con padding sulle pagine, così Chrome non aggiunge data/URL ai margini. Se il browser li mostra comunque, disattivare "Intestazioni e piè di pagina" nella finestra di stampa.
