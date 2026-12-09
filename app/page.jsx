@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
+import { flushSync } from "react-dom";
 import Shell from "./Shell";
 import SatellitePreviewMap from "./SatellitePreviewMap";
 import OrientamentoDial from "./OrientamentoDial";
@@ -10,6 +11,8 @@ import AcquistoSection from "./AcquistoSection";
 import Logo from "./Logo";
 import PdfFooter from "./PdfFooter";
 import PpaPrintReport from "./PpaPrintReport";
+import { StampaDialog, SezioneAcquisto, SezionePpa } from "./StampaSezioni";
+import { CONSULENTI, CONSULENTE_PREDEFINITO, trovaConsulente } from "../lib/consulenti";
 import { calcolaPpa, configurazioneOttimale, PPA_DEFAULTS } from "../lib/ppa";
 import {
   DEFAULTS,
@@ -24,6 +27,7 @@ import {
   noleggioOperativo,
   flussoCassaNoleggio,
   ACQUISTO_DEFAULTS,
+  analisiAcquisto,
 } from "../lib/calc";
 import { pdfDownloadFilename, pdfPpaFilename } from "../lib/naming";
 
@@ -102,7 +106,7 @@ function csvField(value) {
 
 function buildAlaskaCsvRow({
   company, quote, econ, noleggio, numeroRateNoleggio, kwp, batteriaKwh,
-  costoImpianto, produzioneAnnuaTotaleKwh, autoconsumoPct, pannelliStimati, ask,
+  costoImpianto, produzioneAnnuaTotaleKwh, autoconsumoPct, pannelliStimati, ask, consulente = CONSULENTI[0],
 }) {
   const oggi = new Date().toLocaleDateString("it-IT");
   const consumoAnnuoKwh = quote.input.consumoAnnuoKwh || 0;
@@ -118,8 +122,8 @@ function buildAlaskaCsvRow({
     company.comune,                                  // Citta Len ("CITTA")
     "",                                               // Protocollo
     oggi,                                             // Fornacette PI data ("DATA ATTUALE")
-    "Dott. Maurizio Galli",                          // Energy Business Account
-    "+39 3391860201",                                // Cell
+    consulente.nome,                                 // Energy Business Account
+    consulente.telefono,                             // Cell
     company.ragioneSociale,                          // Ragione sociale ("RAGIONE SOCIALE")
     ask.referente,                                    // Referente ("REFERENTE")
     ask.cellulare,                                    // Cellulare1 ("CELLULARE")
@@ -226,7 +230,7 @@ const ACQUISTO_HEADERS = [
 
 function buildAcquistoFieldMap({
   company, quote, econ, kwp, batteriaKwh, costoImpianto, produzioneAnnuaTotaleKwh,
-  autoconsumoPct, pannelliStimati, payback, ask,
+  autoconsumoPct, pannelliStimati, payback, ask, consulente = CONSULENTI[0],
 }) {
   const oggi = new Date().toLocaleDateString("it-IT");
   const consumoAnnuoKwh = quote.input.consumoAnnuoKwh || 0;
@@ -241,8 +245,8 @@ function buildAcquistoFieldMap({
     company.comune,                                  // citta
     "",                                              // protocollo
     oggi,                                            // data
-    "Dott. Maurizio Galli",                         // account
-    "+39 3391860201",                                // cell
+    consulente.nome,                                // account
+    consulente.telefono,                             // cell
     ask.referente,                                   // referente
     company.ragioneSociale,                          // ragione sociale
     company.piva,                                    // piva
@@ -1841,6 +1845,21 @@ function Dashboard({
   });
   const [ppaPdfError, setPpaPdfError] = useState("");
 
+  // "Stampa Analisi": prima si sceglie quali soluzioni inserire e il consulente.
+  const [stampaAperta, setStampaAperta] = useState(false);
+  const [stampaSel, setStampaSel] = useState({ acquisto: true, noleggio: true, ppa: true });
+  const [consulenteId, setConsulenteId] = useState(CONSULENTE_PREDEFINITO);
+  useEffect(() => {
+    try {
+      const salvato = window.localStorage.getItem("consulenteId");
+      if (salvato && CONSULENTI.some((c) => c.id === salvato)) setConsulenteId(salvato);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try { window.localStorage.setItem("consulenteId", consulenteId); } catch {}
+  }, [consulenteId]);
+  const consulente = trovaConsulente(consulenteId);
+
   // Esportazione "CSV Noleggio" / "PDF Noleggio" (stesso formato dati,
   // richiesto dal partner Alaska: vedi buildAlaskaCsv/buildAlaskaFieldMap).
   // Referente/cellulare/email si inseriscono nello step "Consumi e spesa"
@@ -1874,10 +1893,24 @@ function Dashboard({
   // perché "afterprint" non scatta in ogni browser quando si annulla la
   // stampa invece di completarla).
   function handleStampa() {
+    setStampaAperta(true);
+  }
+
+  // Dopo la scelta nella finestra: chiude la finestra e apre la stampa del
+  // browser con margine di pagina 0 (così Chrome non scrive indirizzo, data e
+  // titolo ai bordi); i margini veri sono il padding di .pr-page.
+  function confermaStampa() {
+    flushSync(() => setStampaAperta(false));
     const titoloOriginale = document.title;
     document.title = pdfDownloadFilename("Analisi Energetica", company.ragioneSociale);
+    document.body.dataset.print = "analisi";
+    const stilePagina = document.createElement("style");
+    stilePagina.textContent = "@page{ size:A4; margin:0; }";
+    document.head.appendChild(stilePagina);
     const ripristina = () => {
       document.title = titoloOriginale;
+      delete document.body.dataset.print;
+      stilePagina.remove();
       window.removeEventListener("afterprint", ripristina);
     };
     window.addEventListener("afterprint", ripristina);
@@ -1957,7 +1990,7 @@ function Dashboard({
     setNoleggioError("");
     const dati = {
       company, quote, econ, noleggio, numeroRateNoleggio, kwp, batteriaKwh,
-      costoImpianto, produzioneAnnuaTotaleKwh, autoconsumoPct, pannelliStimati,
+      costoImpianto, produzioneAnnuaTotaleKwh, autoconsumoPct, pannelliStimati, consulente,
     };
     if (referente.trim() && cellulare.trim() && email.trim()) {
       const data = { ...dati, ask: { referente, cellulare, email, potenzaDisponibile, fornitore } };
@@ -1978,7 +2011,7 @@ function Dashboard({
     }
     const data = {
       company, quote, econ, noleggio, numeroRateNoleggio, kwp, batteriaKwh,
-      costoImpianto, produzioneAnnuaTotaleKwh, autoconsumoPct, pannelliStimati,
+      costoImpianto, produzioneAnnuaTotaleKwh, autoconsumoPct, pannelliStimati, consulente,
       ask: { ...alaskaForm, potenzaDisponibile, fornitore },
     };
     onAggiornaContatti?.(alaskaForm);
@@ -2271,6 +2304,17 @@ function Dashboard({
         {noleggioError && <span className="save-feedback error">{noleggioError}</span>}
         {ppaPdfError && !ppaPronto && <span className="save-feedback error">{ppaPdfError}</span>}
       </div>
+
+      <StampaDialog
+        aperta={stampaAperta}
+        onChiudi={() => setStampaAperta(false)}
+        onStampa={confermaStampa}
+        selezione={stampaSel}
+        setSelezione={setStampaSel}
+        consulenteId={consulenteId}
+        setConsulenteId={setConsulenteId}
+        ppaPronto={ppaPronto}
+      />
 
       {showAlaskaModal && (
         <div className="modal-overlay" onClick={() => setShowAlaskaModal(false)}>
@@ -2842,6 +2886,12 @@ function Dashboard({
         flusso={flusso}
         bollettaMensile={bollettaMensile}
         posa={posa}
+        consulente={consulente}
+        selezione={stampaSel}
+        opzioniAcquisto={opzioniAcquisto}
+        ppaR={ppaR}
+        ppaPronto={ppaPronto}
+        f1BollettaKwh={ppaF1BollettaKwh}
       />
 
       <PpaPrintReport
@@ -2854,6 +2904,7 @@ function Dashboard({
         produzioneKwh={produzioneAnnuaTotaleKwh}
         f1BollettaKwh={ppaF1BollettaKwh}
         mensile={ppaMensile}
+        consulente={consulente}
       />
     </div>
   );
@@ -2905,9 +2956,52 @@ function PrintReport({
   flusso,
   bollettaMensile,
   posa,
+  consulente,
+  selezione,
+  opzioniAcquisto,
+  ppaR,
+  ppaPronto,
+  f1BollettaKwh,
 }) {
   const posaPdf = posa?.immagini?.pianta ? posa.immagini : null;
   const extra = posaPdf ? 1 : 0;
+  // Soluzioni economiche scelte nella finestra di stampa, in ordine fisso.
+  const conAcquisto = Boolean(selezione?.acquisto);
+  const conNoleggio = Boolean(selezione?.noleggio);
+  const conPpa = Boolean(selezione?.ppa) && ppaPronto;
+  const nModi = [conAcquisto, conNoleggio, conPpa].filter(Boolean).length;
+  const totalePagine = 5 + extra + nModi;
+  const paginaC = 4 + extra;
+  let lett = 3; // A, B, C già assegnate
+  let pag = paginaC;
+  const prossima = () => {
+    lett += 1;
+    pag += 1;
+    return { lettera: String.fromCharCode(65 + lett), pagina: pag };
+  };
+  const sAcq = conAcquisto ? prossima() : null;
+  const sNol = conNoleggio ? prossima() : null;
+  const sPpa = conPpa ? prossima() : null;
+  const letteraDati = String.fromCharCode(65 + lett + 1);
+  const elencoSezioni = [
+    "A) Producibilità", "B) Dimensionamento", "C) Andamento mensile",
+    sAcq && `${sAcq.lettera}) Acquisto diretto`,
+    sNol && `${sNol.lettera}) Noleggio operativo`,
+    sPpa && `${sPpa.lettera}) PPA`,
+    `${letteraDati}) Dati di partenza`,
+  ].filter(Boolean).join(", ");
+  const analisiAcq = conAcquisto
+    ? analisiAcquisto({
+        costoImpianto,
+        beneficioAnnuo: econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER,
+        kwp,
+        batteriaKwh,
+        produzioneKwh: produzioneAnnuaTotaleKwh,
+        consumoKwh: quote.input.consumoAnnuoKwh,
+        costoAccumuloStimato: batteriaKwh * DEFAULTS.costoKwhBatteria,
+        opzioni: opzioniAcquisto,
+      })
+    : null;
   const oggi = new Date().toLocaleDateString("it-IT");
   const coperturaSuperficiePct = quote.roof.maxArrayAreaMeters2
     ? Math.min(100, Math.round((areaUtileStimataM2 / quote.roof.maxArrayAreaMeters2) * 100))
@@ -2931,10 +3025,6 @@ function PrintReport({
         <div className="pb-top">
           <div className="pb-brand">
             <Logo className="logo-cover" />
-            <div>
-              <div className="pb-name">Dott. Maurizio Galli</div>
-              <div className="pb-tag">Business Energy Advisor</div>
-            </div>
           </div>
           <dl className="pb-doc">
             <div><dt>Documento</dt><dd>Proposta impianto FV</dd></div>
@@ -3023,12 +3113,11 @@ function PrintReport({
         </div>
 
         <p className="pb-foot-note">
-          Documento indicativo elaborato dal Dott. Maurizio Galli, Business Energy Advisor, sulla base dei consumi dichiarati dal cliente, dei dati di irraggiamento
-          PVGIS (Commissione Europea, JRC) e dei rilievi Google Solar API. Sezioni: A) Producibilità, B) Dimensionamento,
-          C) Andamento mensile, D) Soluzione economica — Noleggio operativo, E) Dati di partenza.
+          Documento indicativo elaborato da {consulente.nome}, {consulente.ruolo}, sulla base dei consumi dichiarati dal cliente, dei dati di irraggiamento
+          PVGIS (Commissione Europea, JRC) e dei rilievi Google Solar API. Sezioni: {elencoSezioni}.
         </p>
 
-        <PdfFooter pagina={1} totale={6 + extra} />
+        <PdfFooter pagina={1} totale={totalePagine} consulente={consulente} />
       </div>
 
       {/* Pagina 2 — Sezione A: Producibilità fotovoltaica */}
@@ -3069,7 +3158,7 @@ function PrintReport({
         <h3 className="pr-h3">Produzione mensile stimata</h3>
         <PrintBarChart data={monthlyProduction} />
 
-        <PdfFooter pagina={2} totale={6 + extra} />
+        <PdfFooter pagina={2} totale={totalePagine} consulente={consulente} />
       </div>
 
       {/* Pagina 3 — Sezione B: Dimensionamento impianto */}
@@ -3123,7 +3212,7 @@ function PrintReport({
           </tbody>
         </table>
 
-        <PdfFooter pagina={3} totale={6 + extra} />
+        <PdfFooter pagina={3} totale={totalePagine} consulente={consulente} />
       </div>
 
       {/* Pagina — Simulazione posa pannelli (solo se le immagini sono state salvate) */}
@@ -3183,7 +3272,7 @@ function PrintReport({
               : " Simulazione indicativa: la disposizione è definita sulla foto satellitare; quote e pareti degli edifici nella vista 3D sono stimate."}
             {posaPdf.riepilogo?.manuale ? " La disposizione dei moduli è stata definita manualmente." : " Distanze dai bordi e interfila sono impostate per evitare ombreggiamenti reciproci."}{" "} Ingombri, ombreggiamenti, portata della copertura e vincoli vanno verificati in sopralluogo.
           </p>
-          <PdfFooter pagina={4} totale={6 + extra} />
+          <PdfFooter pagina={4} totale={totalePagine} consulente={consulente} />
         </div>
       )}
 
@@ -3246,16 +3335,48 @@ function PrintReport({
           </tbody>
         </table>
 
-        <PdfFooter pagina={4 + extra} totale={6 + extra} />
+        <PdfFooter pagina={4 + extra} totale={totalePagine} consulente={consulente} />
       </div>
 
-      {/* Pagina 5 — Sezione D: Noleggio operativo */}
+      {sAcq && (
+        <SezioneAcquisto
+          lettera={sAcq.lettera}
+          pagina={sAcq.pagina}
+          totale={totalePagine}
+          consulente={consulente}
+          company={company}
+          a={analisiAcq}
+          kwp={kwp}
+          batteriaKwh={batteriaKwh}
+          econ={econ}
+          opzioni={opzioniAcquisto}
+        >
+          <PrintCashFlowTable
+            title="Oggi, senza impianto (un anno)"
+            rows={[{ label: "Bolletta", uscita: flusso.senzaImpianto.uscita }]}
+            saldo={flusso.senzaImpianto.saldo}
+            delta={flusso.senzaImpianto.delta}
+          />
+          <PrintCashFlowTable
+            title="Con impianto di proprietà (un anno)"
+            rows={[
+              { label: "Ricavo GSE", entrata: flusso.dopoNoleggio.ricavoGSE },
+              { label: "Ricavo CER", entrata: flusso.dopoNoleggio.ricavoCER },
+              { label: "Bolletta residua", uscita: flusso.dopoNoleggio.bollettaResidua },
+            ]}
+            saldo={flusso.dopoNoleggio.saldo}
+            delta={flusso.dopoNoleggio.delta}
+          />
+        </SezioneAcquisto>
+      )}
+
+      {sNol && (
       <div className="pr-page">
         <div className="pr-running-header">
           <span>{company.ragioneSociale}</span>
-          <span>Sezione D — Noleggio operativo</span>
+          <span>Sezione {sNol.lettera} — Noleggio operativo</span>
         </div>
-        <h2 className="pr-h2"><span className="pr-section-tag pr-tag-noleggio">D</span>Soluzione economica — Noleggio operativo</h2>
+        <h2 className="pr-h2"><span className="pr-section-tag pr-tag-noleggio">{sNol.lettera}</span>Soluzione economica — Noleggio operativo</h2>
         <p className="pr-lead">Alternativa all&apos;acquisto diretto: l&apos;impianto viene noleggiato invece che acquistato.</p>
 
         <table className="pr-table pr-noleggio-table">
@@ -3309,16 +3430,32 @@ function PrintReport({
           Il &quot;Delta cash flow&quot; indica il guadagno (verde) o la perdita (rosso) annuo rispetto a non installare l&apos;impianto e continuare a pagare la bolletta attuale per intero.
         </p>
 
-        <PdfFooter pagina={5 + extra} totale={6 + extra} />
+        <PdfFooter pagina={sNol.pagina} totale={totalePagine} consulente={consulente} />
       </div>
+      )}
 
-      {/* Pagina 6 — Sezione E: dati di partenza + nota metodologica */}
+      {sPpa && (
+        <SezionePpa
+          lettera={sPpa.lettera}
+          pagina={sPpa.pagina}
+          totale={totalePagine}
+          consulente={consulente}
+          company={company}
+          r={ppaR}
+          prezzoMedio={econ.prezzoMedio}
+          kwp={kwp}
+          produzioneKwh={produzioneAnnuaTotaleKwh}
+          f1BollettaKwh={f1BollettaKwh}
+        />
+      )}
+
+      {/* Ultima pagina — dati di partenza + nota metodologica */}
       <div className="pr-page">
         <div className="pr-running-header">
           <span>{company.ragioneSociale}</span>
-          <span>Sezione E — Dati di partenza</span>
+          <span>Sezione {letteraDati} — Dati di partenza</span>
         </div>
-        <h2 className="pr-h2"><span className="pr-section-tag">E</span>Dati di partenza</h2>
+        <h2 className="pr-h2"><span className="pr-section-tag">{letteraDati}</span>Dati di partenza</h2>
 
         <table className="pr-table" style={{ marginTop: 16 }}>
           <tbody>
@@ -3348,15 +3485,15 @@ function PrintReport({
 
         <div className="pr-contact">
           <Logo className="logo-contact" />
-          <div className="pr-contact-name">Dott. Maurizio Galli</div>
-          <div className="pr-contact-role">Business Energy Advisor</div>
+          <div className="pr-contact-name">{consulente.nome}</div>
+          <div className="pr-contact-role">{consulente.ruolo}</div>
           <div className="pr-contact-rows">
-            <span><b>Tel.</b> +39 3391860201</span>
-            <span><b>Email</b> m.galli@3gtrade.it</span>
+            <span><b>Tel.</b> {consulente.telefono}</span>
+            <span><b>Email</b> {consulente.email}</span>
           </div>
         </div>
 
-        <PdfFooter pagina={6 + extra} totale={6 + extra} />
+        <PdfFooter pagina={totalePagine} totale={totalePagine} consulente={consulente} />
       </div>
     </div>
   );

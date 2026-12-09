@@ -219,3 +219,33 @@
 @media print{
   .print-report-ppa .ppa-pageno{ display:flex; justify-content:space-between; align-items:center; }
 }
+
+/* Finestra "Stampa analisi" */
+.stampa-gruppo{ border:1px solid var(--border); border-radius:10px; margin:0 0 14px; padding:8px 12px 10px; }
+.stampa-gruppo legend{ padding:0 6px; font-size:12px; font-weight:700; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.06em; }
+.stampa-opz{ display:flex; align-items:flex-start; gap:10px; padding:7px 0; cursor:pointer; }
+.stampa-opz input{ margin-top:3px; accent-color:var(--primary); }
+.stampa-opz b{ display:block; font-size:14px; }
+.stampa-opz small{ display:block; font-size:12px; color:var(--ink-faint); }
+.stampa-opz.off{ opacity:.6; cursor:not-allowed; }
+
+/* PDF analisi: margine di pagina 0 (nessun indirizzo/data ai bordi del foglio),
+   i margini veri sono il padding delle pagine. */
+@media print{
+  .modal-overlay{ display:none !important; }
+  body[data-print="analisi"] .print-report:not(.print-report-ppa) .pr-page{
+    box-sizing:border-box; width:210mm; min-height:295mm; padding:12mm 12mm 13mm;
+  }
+  .pr-footer .pr-footer-brand{ align-items:center; }
+  .pr-footer .pr-footer-brand small{ display:block; font-weight:400; font-size:8px; color:#74887C; margin-top:1px; }
+  .print-report-ppa .ppa-pageno{ gap:12px; }
+  .print-report-ppa .ppa-pageno .ppa-consulente{ text-align:left; flex:1; font-size:8.5px; }
+  .pr-tag-acquisto{ background:#1E4FA3 !important; }
+  .pr-tag-ppa{ background:#0E7C86 !important; }
+}
+@media print{
+  .pr-compact .pr-table td, .pr-compact .pr-table th{ padding-top:3px !important; padding-bottom:3px !important; }
+  .pr-compact .pr-h3{ margin-top:8px !important; margin-bottom:4px !important; }
+  .pr-compact .pr-cashflow-table td, .pr-compact .pr-cashflow-table th{ padding-top:3px !important; padding-bottom:3px !important; }
+  .pr-compact .pr-cashflow-title{ margin-top:4px !important; }
+}

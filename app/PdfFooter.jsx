@@ -1,12 +1,16 @@
 import Logo from "./Logo";
+import { CONSULENTI } from "../lib/consulenti";
 
-// Piè di pagina dei documenti stampabili.
-export default function PdfFooter({ pagina, totale }) {
+// Piè di pagina dei documenti stampabili: logo, consulente scelto e numero di pagina.
+export default function PdfFooter({ pagina, totale, consulente = CONSULENTI[0] }) {
   return (
     <div className="pr-footer">
       <span className="pr-footer-brand">
         <Logo className="logo-footer" />
-        Dott. Maurizio Galli — Business Energy Advisor
+        <span>
+          {consulente.nome} — {consulente.ruolo}
+          <small>{consulente.telefono} · {consulente.email}</small>
+        </span>
       </span>
       <span>Pagina {pagina} di {totale}</span>
     </div>

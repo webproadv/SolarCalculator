@@ -2,6 +2,7 @@
 
 import Logo from "./Logo";
 import { PpaChart } from "./PpaSection";
+import { CONSULENTI } from "../lib/consulenti";
 
 // PDF "Proposta PPA" — stesso stile "bolletta" del PDF di analisi energetica
 // (classi pb-*/pr-*), ma con una sola ragione d'essere: mostrare a colpo
@@ -15,7 +16,7 @@ const grp = (v, d = 0) =>
 const eur = (v, d = 0) => `€ ${grp(v, d)}`;
 const anniTxt = (v) => grp(v, 1).replace(/,0$/, "");
 
-export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, produzioneKwh, f1BollettaKwh, mensile, pronto }) {
+export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, produzioneKwh, f1BollettaKwh, mensile, pronto, consulente = CONSULENTI[0] }) {
   const oggi = new Date().toLocaleDateString("it-IT");
   const numeroDocumento = `PPA-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(company.piva || "").slice(-4)}`;
   const durTxt = anniTxt(r.durata);
@@ -31,10 +32,6 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
         <div className="pb-top">
           <div className="pb-brand">
             <Logo className="logo-cover" />
-            <div>
-              <div className="pb-name">Dott. Maurizio Galli</div>
-              <div className="pb-tag">Business Energy Advisor</div>
-            </div>
           </div>
           <dl className="pb-doc">
             <div><dt>Documento</dt><dd>Proposta PPA</dd></div>
@@ -182,7 +179,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
           </>
         )}
 
-        <div className="ppa-pageno"><Logo className="logo-footer" /><span>Pagina 1 di 2</span></div>
+        <div className="ppa-pageno"><span className="ppa-consulente">{consulente.nome} — {consulente.ruolo} · {consulente.telefono} · {consulente.email}</span><span>Pagina 1 di 2</span></div>
       </div>
 
       {/* Pagina 2 — grafico (compatto, a tutta larghezza) e dettaglio delle voci */}
@@ -265,7 +262,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
           Energia F1 venduta = somma dei 12 mesi del minore tra produzione dell&apos;impianto e consumo F1 in bolletta; immissione GSE = produzione − F1 venduta. Opportunità F2/F3: energia diurna oltre F1 × (tariffa di vendita − tariffa GSE), esclusa da rientro, ricavi, ritorno e guadagno netto. Tempo di rientro = (costo effettivo − anticipo) ÷ ricavo annuo. Ritorno totale = (((ricavo totale + anticipo) ÷ costo effettivo impianto) − 1) × 100; ritorno annuo = ritorno totale ÷ anni dell&apos;accordo. Valori IVA esclusa, indicativi e non vincolanti.
         </p>
 
-        <div className="ppa-pageno"><Logo className="logo-footer" /><span>Pagina 2 di 2</span></div>
+        <div className="ppa-pageno"><span className="ppa-consulente">{consulente.nome} — {consulente.ruolo} · {consulente.telefono} · {consulente.email}</span><span>Pagina 2 di 2</span></div>
       </div>
     </div>
   );

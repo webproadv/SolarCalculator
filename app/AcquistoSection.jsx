@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ACQUISTO_DEFAULTS, IPER, iperammortamento, proiezioneAcquisto } from "../lib/calc";
+import { ACQUISTO_DEFAULTS, IPER, analisiAcquisto } from "../lib/calc";
 
 const euro = (v) => `€ ${Math.round(v || 0).toLocaleString("it-IT", { useGrouping: "always" })}`;
 const num = (v) => {
@@ -42,30 +42,16 @@ export default function AcquistoSection({
 
   const costoImpianto = num(costo);
   const beneficio = econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER;
-  const haAccumulo = batteriaKwh > 0;
-  const costoAccumulo = haAccumulo
-    ? Math.min(costoImpianto, opzioni.costoAccumulo === "" ? costoAccumuloStimato : num(opzioni.costoAccumulo))
-    : 0;
-
-  const iper = iperammortamento({
-    costoImpianto,
-    costoAccumulo,
-    kwp,
-    categoria: opzioni.categoria,
-    produzioneKwh,
-    consumoKwh,
-  });
-  const base = {
+  const { haAccumulo, iper, semplice, p, conFisco, conIper } = analisiAcquisto({
     costoImpianto,
     beneficioAnnuo: beneficio,
-    aliquotaPct: num(opzioni.aliquota),
-    coefficientePct: num(opzioni.coefficiente),
-    maggiorazione: iper.maggiorazione,
-  };
-  const semplice = proiezioneAcquisto({ ...base, fiscale: "nessuno" });
-  const p = proiezioneAcquisto({ ...base, fiscale: opzioni.fiscale });
-  const conFisco = opzioni.fiscale !== "nessuno";
-  const conIper = opzioni.fiscale === "iper";
+    kwp,
+    batteriaKwh,
+    produzioneKwh,
+    consumoKwh,
+    costoAccumuloStimato,
+    opzioni,
+  });
   const righe = tuttiGliAnni ? p.righe : p.righe.filter((r) => ANNI_VISIBILI.includes(r.anno));
 
   return (

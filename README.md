@@ -207,3 +207,13 @@ Nuovo look "Verde energia" e layout adatto al telefono, senza toccare la logica 
 - `app/theme-v2.css` (caricato dopo `globals.css`): palette, tipografia (Inter + Manrope), barra superiore, stepper a 3 passi, navigazione a pillole tra le sezioni A–E, card KPI, barra azioni a griglia su mobile, pulsanti Indietro/Avanti fissi in basso, tabelle scorrevoli, lista progetti a schede su telefono.
 - PDF "Stampa preventivo" in stile bolletta energetica: copertina con riquadri cliente/consumi, riquadro importo evidenziato, KPI, barra di composizione del beneficio, grafico consumi/produzione, indicatori circolari; testate di pagina colorate, tabelle a righe alternate, "Pagina X di N".
 - `main` resta invariato: per tornare al vecchio look basta non fare il merge (o togliere l'import di `theme-v2.css` in `app/layout.jsx`).
+
+## Stampa analisi: scelta modalità e consulente
+
+Il pulsante **"Stampa analisi"** apre prima una finestra di scelta (`StampaDialog` in `app/StampaSezioni.jsx`):
+
+- **Cosa stampare**: una o più tra *Acquisto diretto*, *Noleggio operativo*, *PPA* (la PPA è disponibile solo se il calcolo PPA è pronto). Ogni modalità ha la propria sezione dedicata nel PDF, con lettere di sezione e "Pagina X di N" calcolati dinamicamente.
+- **Consulente**: scelta tra quelli di `lib/consulenti.js` (Maurizio Galli, Mirko Iovenitti — Sales Director). L'ultima scelta è ricordata in `localStorage` (`consulenteId`). Per aggiungerne uno basta una nuova voce nella lista.
+- La sezione **PPA** è vista dal lato cliente (risparmio, costo energia, flussi di cassa del cliente), non i KPI di 3G Trade. La sezione **Acquisto diretto** usa `analisiAcquisto()` (`lib/calc.js`), la stessa funzione della schermata.
+- Intestazione di pagina: solo il logo 3G Trade. Il consulente compare solo nel piè di pagina (nome, ruolo, telefono, email); nessun URL nel footer.
+- Il PDF usa `@page { margin: 0 }` (stile iniettato solo durante la stampa) con padding sulle pagine, così Chrome non aggiunge data/URL ai margini. Se il browser li mostra comunque, disattivare "Intestazioni e piè di pagina" nella finestra di stampa.
