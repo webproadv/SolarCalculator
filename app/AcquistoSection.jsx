@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ACQUISTO_DEFAULTS, IPER, analisiAcquisto } from "../lib/calc";
+import { descrizioneIpotesi } from "../lib/proiezione";
 
 const euro = (v) => `€ ${Math.round(v || 0).toLocaleString("it-IT", { useGrouping: "always" })}`;
 const num = (v) => {
@@ -9,10 +10,10 @@ const num = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+// L'ammortamento ordinario è sempre incluso; l'iperammortamento si aggiunge a scelta.
 const MODI_FISCALI = [
-  { id: "nessuno", label: "Senza effetti fiscali" },
   { id: "ordinario", label: "Ammortamento ordinario" },
-  { id: "iper", label: "Iperammortamento 2026" },
+  { id: "iper", label: "+ Iperammortamento 2026" },
 ];
 
 // Anni mostrati nella tabella prima di premere "Mostra tutti".
@@ -42,9 +43,9 @@ export default function AcquistoSection({
 
   const costoImpianto = num(costo);
   const beneficio = econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER;
-  const { haAccumulo, iper, semplice, p, conFisco, conIper } = analisiAcquisto({
+  const { haAccumulo, iper, semplice, p, conIper } = analisiAcquisto({
     costoImpianto,
-    beneficioAnnuo: beneficio,
+    componenti: { risparmioBolletta: econ.risparmioBolletta, ricavoGSE: econ.ricavoGSE, ricavoCER: econ.ricavoCER },
     kwp,
     batteriaKwh,
     produzioneKwh,
@@ -53,11 +54,14 @@ export default function AcquistoSection({
     opzioni,
   });
   const righe = tuttiGliAnni ? p.righe : p.righe.filter((r) => ANNI_VISIBILI.includes(r.anno));
+  const senza = Object.fromEntries(semplice.righe.map((r) => [r.anno, r.cumulato]));
+  const fiscaleAttivo = conIper ? "iper" : "ordinario";
+  const segno = (v) => `${v < 0 ? "- " : "+ "}${euro(Math.abs(v))}`;
 
   return (
     <section className="block" id="acquisto" hidden={hidden}>
       <div className="block-desc">
-        Il cliente compra l&apos;impianto e incassa tutti i benefici. Valori IVA esclusa.
+        Il cliente compra l&apos;impianto, incassa tutti i benefici e ammortizza il costo ai fini fiscali. Valori IVA esclusa.
       </div>
 
       <div className="card">
@@ -81,15 +85,15 @@ export default function AcquistoSection({
           <div className="grid-3" style={{ marginTop: 16 }}>
             <div className="acq-box">
               <div className="v">{euro(beneficio)}</div>
-              <div className="l">Beneficio energetico annuo</div>
+              <div className="l">Beneficio energetico 1° anno</div>
               <div className="d">
                 Risparmio {euro(econ.risparmioBolletta)} + GSE {euro(econ.ricavoGSE)} + CER {euro(econ.ricavoCER)}
               </div>
             </div>
             <div className="acq-box">
-              <div className="v">{semplice.rientro ?? "—"} anni</div>
-              <div className="l">Rientro semplice</div>
-              <div className="d">Solo benefici energetici, come nel PDF Acquisto</div>
+              <div className="v">{p.rientro ?? "—"} anni</div>
+              <div className="l">Rientro con ammortamento</div>
+              <div className="d">Senza ammortamento: {semplice.rientro ?? "—"} anni</div>
             </div>
             <div className="acq-box">
               <div className="v">{kwp > 0 ? euro(costoImpianto / kwp) : "—"}</div>
@@ -104,14 +108,14 @@ export default function AcquistoSection({
 
           <div className="card" style={{ marginTop: 16 }}>
             <h3>Fiscalità</h3>
-            <div className="card-note">Scegli cosa considerare nella proiezione qui sotto</div>
+            <div className="card-note">L&apos;ammortamento ordinario è sempre incluso; puoi aggiungere l&apos;iperammortamento</div>
             <div className="mode-tabs-fisco" role="group" aria-label="Fiscalità">
               {MODI_FISCALI.map((m) => (
                 <button
                   key={m.id}
                   type="button"
-                  className={`fisco-tab ${opzioni.fiscale === m.id ? "active" : ""}`}
-                  aria-pressed={opzioni.fiscale === m.id}
+                  className={`fisco-tab ${fiscaleAttivo === m.id ? "active" : ""}`}
+                  aria-pressed={fiscaleAttivo === m.id}
                   onClick={() => set("fiscale", m.id)}
                 >
                   {m.label}
@@ -119,46 +123,44 @@ export default function AcquistoSection({
               ))}
             </div>
 
-            {conFisco && (
-              <div className="grid-3" style={{ marginTop: 16 }}>
-                <div className="field">
-                  <label htmlFor="acq-aliquota">Aliquota imposta (%)</label>
-                  <input id="acq-aliquota" type="number" min="0" max="50" step="0.5" value={opzioni.aliquota} onChange={(e) => set("aliquota", e.target.value)} />
-                  <div className="hint">IRES {ACQUISTO_DEFAULTS.aliquotaPct}%; per ditte e società di persone l&apos;aliquota IRPEF.</div>
-                </div>
-                <div className="field">
-                  <label htmlFor="acq-coeff">Coefficiente ammortamento (%)</label>
-                  <input id="acq-coeff" type="number" min="1" max="100" step="0.5" value={opzioni.coefficiente} onChange={(e) => set("coefficiente", e.target.value)} />
-                  <div className="hint">Primo anno al 50%. Durata: {p.anniAmmortamento} anni. Da confermare col commercialista.</div>
-                </div>
-                {conIper && (
-                  <div className="field">
-                    <label htmlFor="acq-cat">Moduli nel Registro ENEA</label>
-                    <select id="acq-cat" value={opzioni.categoria} onChange={(e) => set("categoria", e.target.value)}>
-                      <option value="">Da verificare / categoria a)</option>
-                      <option value="b">Categoria b)</option>
-                      <option value="c">Categoria c)</option>
-                    </select>
-                    <div className="hint">Agevolabili solo b) e c): moduli e celle prodotti nell&apos;UE.</div>
-                  </div>
-                )}
-                {conIper && haAccumulo && (
-                  <div className="field">
-                    <label htmlFor="acq-accumulo">Di cui accumulo (€)</label>
-                    <input
-                      id="acq-accumulo"
-                      type="number"
-                      min="0"
-                      step="100"
-                      placeholder={String(Math.round(Math.min(costoImpianto, costoAccumuloStimato)))}
-                      value={opzioni.costoAccumulo}
-                      onChange={(e) => set("costoAccumulo", e.target.value)}
-                    />
-                    <div className="hint">Vuoto = stima. Serve per applicare i limiti di costo.</div>
-                  </div>
-                )}
+            <div className="grid-3" style={{ marginTop: 16 }}>
+              <div className="field">
+                <label htmlFor="acq-aliquota">Aliquota imposta (%)</label>
+                <input id="acq-aliquota" type="number" min="0" max="50" step="0.5" value={opzioni.aliquota} onChange={(e) => set("aliquota", e.target.value)} />
+                <div className="hint">IRES {ACQUISTO_DEFAULTS.aliquotaPct}%; per ditte e società di persone l&apos;aliquota IRPEF.</div>
               </div>
-            )}
+              <div className="field">
+                <label htmlFor="acq-coeff">Coefficiente ammortamento (%)</label>
+                <input id="acq-coeff" type="number" min="1" max="100" step="0.5" value={opzioni.coefficiente} onChange={(e) => set("coefficiente", e.target.value)} />
+                <div className="hint">Primo anno al 50%. Durata: {p.anniAmmortamento} anni. Da confermare col commercialista.</div>
+              </div>
+              {conIper && (
+                <div className="field">
+                  <label htmlFor="acq-cat">Moduli nel Registro ENEA</label>
+                  <select id="acq-cat" value={opzioni.categoria} onChange={(e) => set("categoria", e.target.value)}>
+                    <option value="">Da verificare / categoria a)</option>
+                    <option value="b">Categoria b)</option>
+                    <option value="c">Categoria c)</option>
+                  </select>
+                  <div className="hint">Agevolabili solo b) e c): moduli e celle prodotti nell&apos;UE.</div>
+                </div>
+              )}
+              {conIper && haAccumulo && (
+                <div className="field">
+                  <label htmlFor="acq-accumulo">Di cui accumulo (€)</label>
+                  <input
+                    id="acq-accumulo"
+                    type="number"
+                    min="0"
+                    step="100"
+                    placeholder={String(Math.round(Math.min(costoImpianto, costoAccumuloStimato)))}
+                    value={opzioni.costoAccumulo}
+                    onChange={(e) => set("costoAccumulo", e.target.value)}
+                  />
+                  <div className="hint">Vuoto = stima. Serve per applicare i limiti di costo.</div>
+                </div>
+              )}
+            </div>
 
             {conIper && !iper.ammesso && (
               <div className="error-box" style={{ marginTop: 4, marginBottom: 0 }}>
@@ -213,12 +215,12 @@ export default function AcquistoSection({
           <div className="card" style={{ marginTop: 16 }}>
             <h3>Proiezione anno per anno</h3>
             <div className="card-note">
-              A valori costanti, senza rivalutazione del prezzo dell&apos;energia né degrado dei pannelli, al lordo delle imposte sui benefici energetici
+              Saldi cumulati in euro di oggi, al lordo delle imposte sui benefici energetici. {descrizioneIpotesi()}
             </div>
             <div className="grid-3">
               <div className="acq-box">
                 <div className="v">{p.rientro ?? "—"} anni</div>
-                <div className="l">Rientro{conFisco ? " con effetto fiscale" : ""}</div>
+                <div className="l">Rientro con ammortamento</div>
               </div>
               <div className="acq-box">
                 <div className="v">{euro(p.risparmioOrdinario + p.risparmioIper)}</div>
@@ -226,7 +228,8 @@ export default function AcquistoSection({
               </div>
               <div className="acq-box good">
                 <div className="v">{euro(p.saldoFinale)}</div>
-                <div className="l">Guadagno netto a {ACQUISTO_DEFAULTS.anniProiezione} anni</div>
+                <div className="l">Guadagno netto a {ACQUISTO_DEFAULTS.anniProiezione} anni (euro di oggi)</div>
+                <div className="d">Senza ammortamento: {euro(semplice.saldoFinale)}</div>
               </div>
             </div>
             <div className="acq-tabella">
@@ -235,29 +238,29 @@ export default function AcquistoSection({
                   <tr>
                     <th>Anno</th>
                     <th>Benefici energetici</th>
-                    {conFisco && <th>Ammortamento</th>}
+                    <th>Ammortamento</th>
                     {conIper && <th>Extra iper</th>}
-                    <th>Saldo cumulato</th>
+                    <th>Saldo senza ammortamento</th>
+                    <th>Saldo con ammortamento</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
                     <td>0</td>
                     <td />
-                    {conFisco && <td />}
+                    <td />
                     {conIper && <td />}
+                    <td className="neg">- {euro(costoImpianto)}</td>
                     <td className="neg">- {euro(costoImpianto)}</td>
                   </tr>
                   {righe.map((r) => (
                     <tr key={r.anno}>
                       <td>{r.anno}</td>
                       <td>{euro(r.energia)}</td>
-                      {conFisco && <td>{euro(r.ordinario)}</td>}
+                      <td>{euro(r.ordinario)}</td>
                       {conIper && <td>{euro(r.iper)}</td>}
-                      <td className={r.cumulato < 0 ? "neg" : "pos"}>
-                        {r.cumulato < 0 ? "- " : "+ "}
-                        {euro(Math.abs(r.cumulato))}
-                      </td>
+                      <td className={(senza[r.anno] ?? 0) < 0 ? "neg" : "pos"}>{segno(senza[r.anno] ?? 0)}</td>
+                      <td className={r.cumulato < 0 ? "neg" : "pos"}>{segno(r.cumulato)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -271,9 +274,7 @@ export default function AcquistoSection({
           <div className="card" style={{ marginTop: 16 }}>
             <h3>Proposta di acquisto</h3>
             <div className="card-note">
-              Nel PDF le proiezioni a 25 anni usano i coefficienti della proposta: spesa senza impianto{" "}
-              {euro(econ.spesaAnnuaNetta * 41.625)}, beneficio con impianto {euro(beneficio * 27)}. Il PDF non riporta gli effetti
-              fiscali.
+              Il PDF Acquisto riporta spesa e benefici a 25 anni con le stesse ipotesi (tariffe +5% l&apos;anno, degrado pannelli, GSE e CER, euro di oggi). Non riporta gli effetti fiscali.
             </div>
             <button type="button" className="acq-pdf" onClick={onPdf} disabled={pdfLoading}>
               {pdfLoading ? "Creazione in corso…" : "📄 Genera PDF Acquisto"}

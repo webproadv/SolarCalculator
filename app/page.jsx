@@ -11,8 +11,10 @@ import AcquistoSection from "./AcquistoSection";
 import Logo from "./Logo";
 import PdfFooter from "./PdfFooter";
 import PpaPrintReport from "./PpaPrintReport";
-import { StampaDialog, ConsulenteDialog, SezioneAcquisto, SezionePpa } from "./StampaSezioni";
+import { StampaDialog, ConsulenteDialog, SezioneAcquisto, SezionePpa, ProiezioneNoleggioPdf } from "./StampaSezioni";
 import { CONSULENTI, CONSULENTE_PREDEFINITO, trovaConsulente } from "../lib/consulenti";
+import { IPOTESI, serieBenefici, spesaSenzaImpianto, rientroProiettato, totaleReale, proiezioneNoleggio } from "../lib/proiezione";
+import { descrizioneIpotesi } from "../lib/proiezione";
 import { calcolaPpa, configurazioneOttimale, PPA_DEFAULTS } from "../lib/ppa";
 import {
   DEFAULTS,
@@ -237,6 +239,10 @@ function buildAcquistoFieldMap({
   const kgCo2 = produzioneAnnuaTotaleKwh * 0.535;
   const numeroBatterie = batteriaKwh > 0 ? Math.ceil(batteriaKwh / 5) : 0;
   const beneficio = econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER;
+  // Totali a 25 anni con degrado, aumento tariffe e svalutazione (euro di oggi).
+  const comp = { risparmioBolletta: econ.risparmioBolletta, ricavoGSE: econ.ricavoGSE, ricavoCER: econ.ricavoCER };
+  const benefici25 = serieBenefici(comp).reduce((t, r) => t + r.reale, 0);
+  const spesa25 = spesaSenzaImpianto(econ.spesaAnnuaNetta).reale;
 
   const row = [
     company.ragioneSociale,                         // Azienda
@@ -272,13 +278,13 @@ function buildAcquistoFieldMap({
     fmtNumIt(econ.spesaAnnuaNetta, 2),               // impen ("SPESA ANNUA IVA ESCLUSA")
     fmtNumIt(econ.prezzoMedio, 2),                   // prene ("COSTO KW IVA ESCLUSA")
     fmtNumIt(consumoAnnuoKwh * 25, 0),               // consu ("CONSUMO KW ANNUI*25")
-    fmtNumIt(econ.spesaAnnuaNetta * 41.625, 2),      // spesaen ("SPESA ANNUA IVA ESCLUSA*41,625")
+    fmtNumIt(spesa25, 2),                            // spesaen (spesa a 25 anni con tariffe +5% annue, euro di oggi)
     fmtNumIt(ask.potenzaDisponibile, 1),             // potd ("POTENZA DISPONIBILE")
     ask.fornitore,                                   // gest ("FORNITORE")
     "380",                                           // tens
     fmtNumIt(quote.input.giorniLavorativi, 0),       // day ("GIORNI LAVORATIVI")
-    "4%",                                            // aum
-    "1,50%",                                         // istat
+    `${IPOTESI.aumentoTariffePct}%`,                  // aum
+    `${fmtNumIt(IPOTESI.svalutazionePct, 2)}%`,        // istat
     "0,04",                                          // gsemin
     fmtNumIt(kwp, 2),                                // pot ("POTENZA IMPIANTO PROPOSTA")
     fmtNumIt(produzioneAnnuaTotaleKwh, 0),           // proda ("PRODUZIONE ANNUA IMPIANTO")
@@ -304,7 +310,7 @@ function buildAcquistoFieldMap({
     payback == null ? "" : fmtNumIt(payback, 1),     // payback ("PAYBACK STIMATO ANNI")
     "ANNI",                                          // irr
     "0,02",                                          // lcoe
-    fmtNumIt(beneficio * 27, 2),                     // risp25 ("(RISPARMIO BOLLETTA+GSE+CER)*27")
+    fmtNumIt(benefici25, 2),                         // risp25 (benefici a 25 anni con degrado, tariffe, GSE/CER, euro di oggi)
     "",                                              // vant (nessun valore nella mappatura)
   ];
 
@@ -351,7 +357,7 @@ const GRUPPI_FASI = [
   {
     titolo: "Soluzioni",
     fasi: [
-      { id: "acquisto", label: "Acquisto diretto", sub: "Investimento, rientro e iperammortamento" },
+      { id: "acquisto", label: "Acquisto diretto", sub: "Investimento, rientro e ammortamento" },
       { id: "noleggio", label: "Noleggio operativo", sub: "Rata, deduzione e flusso di cassa" },
       { id: "ppa", label: "PPA", sub: "Vendita dell'energia a tariffa fissa" },
     ],
@@ -1816,7 +1822,7 @@ function Dashboard({
 
   // Fase "Acquisto diretto": opzioni fiscali, salvate col progetto.
   const [opzioniAcquisto, setOpzioniAcquisto] = useState({
-    fiscale: "nessuno",
+    fiscale: "ordinario",
     categoria: "",
     aliquota: String(ACQUISTO_DEFAULTS.aliquotaPct),
     coefficiente: String(ACQUISTO_DEFAULTS.coefficienteAmmortamentoPct),
@@ -1847,7 +1853,7 @@ function Dashboard({
 
   // "Stampa Analisi": prima si sceglie quali soluzioni inserire e il consulente.
   const [stampaAperta, setStampaAperta] = useState(false);
-  const [stampaSel, setStampaSel] = useState({ acquisto: true, ordinario: true, noleggio: true, ppa: true });
+  const [stampaSel, setStampaSel] = useState({ acquisto: true, noleggio: true, ppa: true });
   const [consulenteId, setConsulenteId] = useState(CONSULENTE_PREDEFINITO);
   useEffect(() => {
     try {
@@ -2170,11 +2176,21 @@ function Dashboard({
     tariffaCER: quote.input.tariffaCER,
   });
 
-  const payback = paybackYears({ investimento: costoImpianto, beneficioAnnuo: econ.beneficioTotale });
+  // Rientro con degrado dei pannelli, tariffe +5%, GSE/CER e svalutazione (euro di oggi).
+  const componentiBenefici = { risparmioBolletta: econ.risparmioBolletta, ricavoGSE: econ.ricavoGSE, ricavoCER: econ.ricavoCER };
+  const payback = rientroProiettato(costoImpianto, componentiBenefici);
+  const serieB = serieBenefici(componentiBenefici);
   const noleggio = noleggioOperativo({
     costoImpianto,
     numeroRate: numeroRateNoleggio,
     beneficioTotaleAnnuo: econ.beneficioTotale,
+  });
+  const anniNoleggio = numeroRateNoleggio / 12;
+  const prn = proiezioneNoleggio({
+    componenti: componentiBenefici,
+    costoAnnuoNoleggio: noleggio.costoAnnuoNoleggio,
+    deduzioneAnnua: noleggio.deduzioneAnnua,
+    anniNoleggio,
   });
   // Bolletta residua stimata mese per mese: energia acquistata dalla rete ×
   // costo medio dell'energia; la somma dei mesi è il valore "Bolletta residua"
@@ -2648,10 +2664,30 @@ function Dashboard({
         <div className="grid-3" style={{ marginTop: 16 }}>
           <div className="card"><StatMini v={`€ ${costoImpianto.toLocaleString("it-IT")}`} l="Costo impianto proposto (impianto + accumulo)" /></div>
           <div className="card">
-            <StatMini v={`${payback ?? "—"} anni`} l="Tempo di rientro semplice" />
+            <StatMini v={`${payback ?? "—"} anni`} l="Tempo di rientro (con tariffe in aumento, degrado e svalutazione)" />
             {payback && payback < 8 && <span className="pill good" style={{ marginTop: 8 }}>payback sotto gli 8 anni</span>}
           </div>
           <div className="card"><StatMini v={`${co2} t`} l="CO₂ evitata stimata / anno" /></div>
+        </div>
+
+        <div className="card" style={{ marginTop: 16 }}>
+          <h3>Benefici nel tempo</h3>
+          <div className="card-note">
+            Totale dei benefici energetici (risparmio + GSE + CER), in euro di oggi. {descrizioneIpotesi()}
+          </div>
+          <div className="grid-4">
+            {[1, 5, 10, 25].map((a) => (
+              <div className="card" key={a}>
+                <StatMini
+                  v={`€ ${Math.round(totaleReale(serieB, a)).toLocaleString("it-IT")}`}
+                  l={a === 1 ? "Primo anno" : `Primi ${a} anni`}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="hint" style={{ marginTop: 8 }}>
+            Il beneficio del primo anno è € {Math.round(serieB[0].nominale).toLocaleString("it-IT")}; all&apos;anno 10 diventa € {Math.round(serieB[9].nominale).toLocaleString("it-IT")} e all&apos;anno 25 € {Math.round(serieB[24].nominale).toLocaleString("it-IT")} (euro di quell&apos;anno): le tariffe crescono più di quanto i pannelli si degradano; GSE e CER finiscono dopo 20 anni.
+          </div>
         </div>
 
         <div className="card" style={{ marginTop: 16 }}>
@@ -2794,6 +2830,45 @@ function Dashboard({
           Beneficio impianto (€ {econ.beneficioTotale.toLocaleString("it-IT")}, dalla fase Vantaggi economici) + deduzione annua da noleggio (€ {noleggio.deduzioneAnnua.toLocaleString("it-IT")}).
         </div>
 
+        <div className="card" style={{ marginTop: 16 }}>
+          <h3>Proiezione a 25 anni</h3>
+          <div className="card-note">
+            Benefici che crescono, rata fissa per {numeroRateNoleggio / 12} anni; saldo cumulato in euro di oggi. {descrizioneIpotesi()}
+          </div>
+          <div className="grid-3">
+            <div className="acq-box">
+              <div className="v">{prn.saldoAlTermine != null ? `${prn.saldoAlTermine < 0 ? "- " : "+ "}€ ${Math.abs(Math.round(prn.saldoAlTermine)).toLocaleString("it-IT")}` : "—"}</div>
+              <div className="l">Saldo alla fine del noleggio</div>
+            </div>
+            <div className="acq-box good">
+              <div className="v">€ {Math.round(prn.saldoFinale).toLocaleString("it-IT")}</div>
+              <div className="l">Guadagno netto a 25 anni</div>
+            </div>
+            <div className="acq-box">
+              <div className="v">€ {Math.round(prn.saldoFinaleNominale).toLocaleString("it-IT")}</div>
+              <div className="l">Stesso saldo in euro di quegli anni</div>
+            </div>
+          </div>
+          <div className="acq-tabella">
+            <table className="acq-table">
+              <thead>
+                <tr><th>Anno</th><th>Benefici energetici</th><th>Deduzione</th><th>Rata</th><th>Saldo cumulato</th></tr>
+              </thead>
+              <tbody>
+                {prn.righe.filter((r) => [1, 2, 3, 5, 7, 10, 15, 20, 25].includes(r.anno) || r.anno === numeroRateNoleggio / 12).map((r) => (
+                  <tr key={r.anno}>
+                    <td>{r.anno}</td>
+                    <td>€ {Math.round(r.benefici).toLocaleString("it-IT")}</td>
+                    <td>{r.deduzione ? `€ ${Math.round(r.deduzione).toLocaleString("it-IT")}` : "—"}</td>
+                    <td>{r.rata ? `- € ${Math.round(r.rata).toLocaleString("it-IT")}` : "—"}</td>
+                    <td className={r.cumulato < 0 ? "neg" : "pos"}>{r.cumulato < 0 ? "- " : "+ "}€ {Math.abs(Math.round(r.cumulato)).toLocaleString("it-IT")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div className="cashflow-wrap">
           <CashFlowTable
             title="Riepilogo — spesa attuale (bolletta), senza impianto"
@@ -2910,6 +2985,9 @@ function Dashboard({
         consulente={consulente}
         selezione={stampaSel}
         opzioniAcquisto={opzioniAcquisto}
+        prn={prn}
+        anniNoleggio={anniNoleggio}
+        serieB={serieB}
         ppaR={ppaR}
         ppaPronto={ppaPronto}
         f1BollettaKwh={ppaF1BollettaKwh}
@@ -2980,6 +3058,9 @@ function PrintReport({
   consulente,
   selezione,
   opzioniAcquisto,
+  prn,
+  anniNoleggio,
+  serieB,
   ppaR,
   ppaPronto,
   f1BollettaKwh,
@@ -2988,10 +3069,9 @@ function PrintReport({
   const extra = posaPdf ? 1 : 0;
   // Soluzioni economiche scelte nella finestra di stampa, in ordine fisso.
   const conAcquisto = Boolean(selezione?.acquisto);
-  const conOrdinario = Boolean(selezione?.ordinario);
   const conNoleggio = Boolean(selezione?.noleggio);
   const conPpa = Boolean(selezione?.ppa) && ppaPronto;
-  const nModi = [conAcquisto, conOrdinario, conNoleggio, conPpa].filter(Boolean).length;
+  const nModi = [conAcquisto, conNoleggio, conPpa].filter(Boolean).length;
   const totalePagine = 5 + extra + nModi;
   const paginaC = 4 + extra;
   let lett = 2; // A, B, C già assegnate (indice dell'ultima)
@@ -3002,34 +3082,28 @@ function PrintReport({
     return { lettera: String.fromCharCode(65 + lett), pagina: pag };
   };
   const sAcq = conAcquisto ? prossima() : null;
-  const sOrd = conOrdinario ? prossima() : null;
   const sNol = conNoleggio ? prossima() : null;
   const sPpa = conPpa ? prossima() : null;
   const letteraDati = String.fromCharCode(65 + lett + 1);
   const elencoSezioni = [
     "A) Producibilità", "B) Dimensionamento", "C) Andamento mensile",
     sAcq && `${sAcq.lettera}) Acquisto diretto`,
-    sOrd && `${sOrd.lettera}) Acquisto con ammortamento ordinario`,
     sNol && `${sNol.lettera}) Noleggio operativo`,
     sPpa && `${sPpa.lettera}) PPA`,
     `${letteraDati}) Dati di partenza`,
   ].filter(Boolean).join(", ");
-  // "Acquisto diretto" resta senza effetti fiscali (o con iperammortamento, se scelto
-  // nella schermata); "Acquisto con ammortamento ordinario" è una sezione a sé.
-  const opzAcq = { ...opzioniAcquisto, fiscale: opzioniAcquisto.fiscale === "iper" ? "iper" : "nessuno" };
-  const opzOrd = { ...opzioniAcquisto, fiscale: "ordinario" };
-  const calcolaAcq = (opzioni) => analisiAcquisto({
-    costoImpianto,
-    beneficioAnnuo: econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER,
-    kwp,
-    batteriaKwh,
-    produzioneKwh: produzioneAnnuaTotaleKwh,
-    consumoKwh: quote.input.consumoAnnuoKwh,
-    costoAccumuloStimato: batteriaKwh * DEFAULTS.costoKwhBatteria,
-    opzioni,
-  });
-  const analisiAcq = conAcquisto ? calcolaAcq(opzAcq) : null;
-  const analisiOrd = conOrdinario ? calcolaAcq(opzOrd) : null;
+  const analisiAcq = conAcquisto
+    ? analisiAcquisto({
+        costoImpianto,
+        componenti: { risparmioBolletta: econ.risparmioBolletta, ricavoGSE: econ.ricavoGSE, ricavoCER: econ.ricavoCER },
+        kwp,
+        batteriaKwh,
+        produzioneKwh: produzioneAnnuaTotaleKwh,
+        consumoKwh: quote.input.consumoAnnuoKwh,
+        costoAccumuloStimato: batteriaKwh * DEFAULTS.costoKwhBatteria,
+        opzioni: opzioniAcquisto,
+      })
+    : null;
   const oggi = new Date().toLocaleDateString("it-IT");
   const coperturaSuperficiePct = quote.roof.maxArrayAreaMeters2
     ? Math.min(100, Math.round((areaUtileStimataM2 / quote.roof.maxArrayAreaMeters2) * 100))
@@ -3377,40 +3451,7 @@ function PrintReport({
           kwp={kwp}
           batteriaKwh={batteriaKwh}
           econ={econ}
-          opzioni={opzAcq}
-        >
-          <PrintCashFlowTable
-            title="Oggi, senza impianto (un anno)"
-            rows={[{ label: "Bolletta", uscita: flusso.senzaImpianto.uscita }]}
-            saldo={flusso.senzaImpianto.saldo}
-            delta={flusso.senzaImpianto.delta}
-          />
-          <PrintCashFlowTable
-            title="Con impianto di proprietà (un anno)"
-            rows={[
-              { label: "Ricavo GSE", entrata: flusso.dopoNoleggio.ricavoGSE },
-              { label: "Ricavo CER", entrata: flusso.dopoNoleggio.ricavoCER },
-              { label: "Bolletta residua", uscita: flusso.dopoNoleggio.bollettaResidua },
-            ]}
-            saldo={flusso.dopoNoleggio.saldo}
-            delta={flusso.dopoNoleggio.delta}
-          />
-        </SezioneAcquisto>
-      )}
-
-      {sOrd && (
-        <SezioneAcquisto
-          lettera={sOrd.lettera}
-          pagina={sOrd.pagina}
-          totale={totalePagine}
-          consulente={consulente}
-          company={company}
-          a={analisiOrd}
-          kwp={kwp}
-          batteriaKwh={batteriaKwh}
-          econ={econ}
-          opzioni={opzOrd}
-          titolo="Acquisto con ammortamento ordinario"
+          opzioni={opzioniAcquisto}
         >
           <PrintCashFlowTable
             title="Oggi, senza impianto (un anno)"
@@ -3432,7 +3473,7 @@ function PrintReport({
       )}
 
       {sNol && (
-      <div className="pr-page">
+      <div className="pr-page pr-compact">
         <div className="pr-running-header">
           <span>{company.ragioneSociale}</span>
           <span>Sezione {sNol.lettera} — Noleggio operativo</span>
@@ -3488,8 +3529,9 @@ function PrintReport({
           delta={flusso.dopoNoleggio.delta}
         />
         <p className="pr-note">
-          Il &quot;Delta cash flow&quot; indica il guadagno (verde) o la perdita (rosso) annuo rispetto a non installare l&apos;impianto e continuare a pagare la bolletta attuale per intero.
+          Il &quot;Delta cash flow&quot; indica il guadagno (verde) o la perdita (rosso) del primo anno rispetto a non installare l&apos;impianto e continuare a pagare la bolletta attuale per intero.
         </p>
+        <ProiezioneNoleggioPdf prn={prn} anniNoleggio={anniNoleggio} />
 
         <PdfFooter pagina={sNol.pagina} totale={totalePagine} consulente={consulente} />
       </div>
@@ -3541,6 +3583,7 @@ function PrintReport({
           spostata di notte dall&apos;accumulo, limitata al consumo notturno del mese; immissione = produzione − autoconsumo; somma sui 12 mesi), non una stima forfettaria. Tutti i valori economici sono IVA esclusa.
           La tariffa CER ({quote.input.tariffaCER} €/kWh) è applicata per semplicità all&apos;intera energia
           immessa — nella realtà si applica solo alla quota effettivamente condivisa entro la comunità energetica.
+          Le proiezioni pluriennali assumono: {descrizioneIpotesi().replace(/^Ipotesi: /, "")}
           Questo è un documento indicativo, non un preventivo tecnico vincolante.
         </p>
 

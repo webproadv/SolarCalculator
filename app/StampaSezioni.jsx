@@ -7,6 +7,7 @@
 import PdfFooter from "./PdfFooter";
 import { ACQUISTO_DEFAULTS, IPER } from "../lib/calc";
 import { CONSULENTI } from "../lib/consulenti";
+import { IPOTESI, descrizioneIpotesi } from "../lib/proiezione";
 
 const grp = (v, d = 0) =>
   (Number.isFinite(v) ? v : 0).toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always" });
@@ -14,8 +15,7 @@ const eur = (v, d = 0) => `€ ${grp(v, d)}`;
 const anniTxt = (v) => grp(v, 1).replace(/,0$/, "");
 
 export const MODALITA = [
-  { id: "acquisto", nome: "Acquisto diretto", nota: "Il cliente compra l'impianto" },
-  { id: "ordinario", nome: "Acquisto con ammortamento ordinario", nota: "Il cliente compra e deduce l'ammortamento ordinario" },
+  { id: "acquisto", nome: "Acquisto diretto", nota: "Il cliente compra l'impianto, con ammortamento fiscale" },
   { id: "noleggio", nome: "Noleggio operativo", nota: "Rata mensile, impianto noleggiato" },
   { id: "ppa", nome: "PPA", nota: "Il cliente compra l'energia a tariffa fissa" },
 ];
@@ -108,9 +108,12 @@ const ANNI_STAMPA = [1, 2, 3, 5, 7, 10, 12, 15, 20, 25];
 
 // Sezione "Acquisto diretto": cosa spende e cosa incassa il cliente.
 export function SezioneAcquisto({ titolo = "Acquisto diretto", lettera, pagina, totale, consulente, company, a, kwp, batteriaKwh, econ, opzioni, children }) {
-  const { p, semplice, iper, conFisco, conIper, costo } = a;
+  const { p, semplice, iper, conIper, costo } = a;
   const beneficio = econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER;
   const righe = p.righe.filter((r) => ANNI_STAMPA.includes(r.anno));
+  const senza = Object.fromEntries(semplice.righe.map((r) => [r.anno, r.cumulato]));
+  const totEnergia = p.righe.reduce((t, r) => t + r.energia, 0);
+  const saldo = (v) => `${v < 0 ? "− " : "+ "}${eur(Math.abs(v))}`;
   return (
     <div className="pr-page pr-compact">
       <div className="pr-running-header">
@@ -118,68 +121,64 @@ export function SezioneAcquisto({ titolo = "Acquisto diretto", lettera, pagina, 
         <span>Sezione {lettera} — {titolo}</span>
       </div>
       <h2 className="pr-h2"><span className="pr-section-tag pr-tag-acquisto">{lettera}</span>Soluzione economica — {titolo}</h2>
-      <p className="pr-lead" style={{ marginBottom: 10 }}>Il cliente acquista l&apos;impianto e incassa tutti i benefici energetici. Valori IVA esclusa.</p>
+      <p className="pr-lead" style={{ marginBottom: 10 }}>Il cliente acquista l&apos;impianto, incassa tutti i benefici energetici e ammortizza il costo ai fini fiscali. Valori IVA esclusa.</p>
 
       <div className="pb-kpis">
         <div className="pb-kpi"><span className="v">{eur(costo)}</span><span className="l">Investimento{kwp > 0 ? ` · ${eur(costo / kwp)}/kWp` : ""}</span></div>
-        <div className="pb-kpi"><span className="v">{eur(beneficio)}</span><span className="l">Beneficio energetico annuo</span></div>
-        <div className="pb-kpi"><span className="v">{semplice.rientro != null ? `${grp(semplice.rientro, 1)} anni` : "—"}</span><span className="l">Rientro semplice</span></div>
-        <div className="pb-kpi"><span className="v">{p.saldoFinale ? eur(p.saldoFinale) : "—"}</span><span className="l">Guadagno netto a {ACQUISTO_DEFAULTS.anniProiezione} anni{conFisco ? " (con fisco)" : ""}</span></div>
+        <div className="pb-kpi"><span className="v">{eur(beneficio)}</span><span className="l">Beneficio energetico 1° anno</span></div>
+        <div className="pb-kpi"><span className="v">{p.rientro != null ? `${grp(p.rientro, 1)} anni` : "—"}</span><span className="l">Rientro con ammortamento{semplice.rientro != null ? ` (senza: ${grp(semplice.rientro, 1)})` : ""}</span></div>
+        <div className="pb-kpi"><span className="v">{p.saldoFinale ? eur(p.saldoFinale) : "—"}</span><span className="l">Guadagno netto a {ACQUISTO_DEFAULTS.anniProiezione} anni (euro di oggi)</span></div>
       </div>
 
-      <h3 className="pr-h3" style={{ marginTop: 10 }}>Investimento e beneficio annuo</h3>
+      <h3 className="pr-h3" style={{ marginTop: 10 }}>Investimento e beneficio del primo anno</h3>
       <table className="pr-table">
         <tbody>
-          <tr><td>Impianto proposto</td><td className="num">{grp(kwp, 2)} kWp{batteriaKwh > 0 ? ` + accumulo ${grp(batteriaKwh)} kWh` : ""}</td></tr>
-          <tr><td>Prezzo dell&apos;impianto (IVA esclusa)</td><td className="num">{eur(costo)}</td></tr>
+          <tr><td>Prezzo dell&apos;impianto (IVA esclusa) — {grp(kwp, 2)} kWp{batteriaKwh > 0 ? ` + accumulo ${grp(batteriaKwh)} kWh` : ""}</td><td className="num">{eur(costo)}</td></tr>
           <tr><td>Risparmio in bolletta</td><td className="num">{eur(econ.risparmioBolletta)}</td></tr>
           <tr><td>Ricavo GSE (ritiro dedicato)</td><td className="num">{eur(econ.ricavoGSE)}</td></tr>
           <tr><td>Ricavo CER</td><td className="num">{eur(econ.ricavoCER)}</td></tr>
-          <tr className="total"><td>Beneficio energetico annuo</td><td className="num">{eur(beneficio)}</td></tr>
+          <tr className="total"><td>Beneficio energetico 1° anno</td><td className="num">{eur(beneficio)}</td></tr>
         </tbody>
       </table>
 
-      <h3 className="pr-h3" style={{ marginTop: 10 }}>Flusso di cassa annuo</h3>
+      <h3 className="pr-h3" style={{ marginTop: 10 }}>Flusso di cassa del primo anno</h3>
       {children}
 
       <h3 className="pr-h3" style={{ marginTop: 10 }}>
-        Proiezione a {ACQUISTO_DEFAULTS.anniProiezione} anni
-        {opzioni.fiscale === "nessuno" ? " — senza effetti fiscali" : opzioni.fiscale === "ordinario" ? " — con ammortamento ordinario" : " — con iperammortamento 2026"}
+        Proiezione a {ACQUISTO_DEFAULTS.anniProiezione} anni — con ammortamento ordinario{conIper ? " e iperammortamento 2026" : ""}
       </h3>
-      {conFisco && (
-        <p className="pr-note" style={{ margin: "0 0 4px", fontSize: 9 }}>
-          Aliquota {grp(Number(String(opzioni.aliquota).replace(",", ".")) || 0, 1)}%, coefficiente di ammortamento {grp(Number(String(opzioni.coefficiente).replace(",", ".")) || 0, 1)}% (primo anno al 50%).
-          Risparmio fiscale totale {eur(p.risparmioOrdinario + p.risparmioIper)}; rientro con effetto fiscale {p.rientro != null ? `${grp(p.rientro, 1)} anni` : "—"}.
-          {conIper && iper.ammesso ? ` Costo agevolabile ${eur(iper.costoAgevolabile)}, maggiorazione ${eur(iper.maggiorazione)}, imposte risparmiate in più ${eur(p.risparmioIper)}.` : ""}
-          {conIper && !iper.ammesso ? " L'iperammortamento non è applicato (moduli non verificati nel Registro ENEA): si considera il solo ammortamento ordinario." : ""}
-        </p>
-      )}
+      <p className="pr-note" style={{ margin: "0 0 4px", fontSize: 9 }}>
+        Aliquota {grp(Number(String(opzioni.aliquota).replace(",", ".")) || 0, 1)}%, coefficiente di ammortamento {grp(Number(String(opzioni.coefficiente).replace(",", ".")) || 0, 1)}% (primo anno al 50%).
+        Risparmio fiscale totale {eur(p.risparmioOrdinario + p.risparmioIper)}.
+        {conIper && iper.ammesso ? ` Costo agevolabile ${eur(iper.costoAgevolabile)}, maggiorazione ${eur(iper.maggiorazione)}, imposte risparmiate in più ${eur(p.risparmioIper)}.` : ""}
+        {conIper && !iper.ammesso ? " L'iperammortamento non è applicato (moduli non verificati nel Registro ENEA)." : ""}
+      </p>
       <table className="pr-table" style={{ fontSize: 8.5 }}>
         <thead>
           <tr>
             <th>Anno</th>
             <th className="num">Benefici energetici</th>
-            {conFisco && <th className="num">Ammortamento</th>}
-            {conIper && <th className="num">Extra iper</th>}
-            <th className="num">Saldo cumulato</th>
+            <th className="num">Ammortamento{conIper ? " + iper" : ""}</th>
+            <th className="num">Saldo senza ammortamento</th>
+            <th className="num">Saldo con ammortamento</th>
           </tr>
         </thead>
         <tbody>
-          <tr><td>0</td><td className="num" />{conFisco && <td className="num" />}{conIper && <td className="num" />}<td className="num">− {eur(costo)}</td></tr>
+          <tr><td>0</td><td className="num" /><td className="num" /><td className="num">− {eur(costo)}</td><td className="num">− {eur(costo)}</td></tr>
           {righe.map((r) => (
             <tr key={r.anno}>
               <td>{r.anno}</td>
               <td className="num">{eur(r.energia)}</td>
-              {conFisco && <td className="num">{eur(r.ordinario)}</td>}
-              {conIper && <td className="num">{eur(r.iper)}</td>}
-              <td className="num">{r.cumulato < 0 ? "− " : "+ "}{eur(Math.abs(r.cumulato))}</td>
+              <td className="num">{eur(r.ordinario + r.iper)}</td>
+              <td className="num">{saldo(senza[r.anno] ?? 0)}</td>
+              <td className="num">{saldo(r.cumulato)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="pr-note" style={{ margin: "4px 0 0", fontSize: 8.5 }}>
-        A valori costanti, senza rivalutazione del prezzo dell&apos;energia né degrado dei pannelli, al lordo delle imposte sui benefici energetici.
-        {conIper ? " L'iperammortamento richiede perizia tecnica asseverata e imprese con reddito determinato in modo analitico; da confermare con il commercialista." : conFisco ? " Effetti fiscali da confermare con il commercialista." : ""}
+      <p className="pr-note" style={{ margin: "4px 0 0", fontSize: 8 }}>
+        Benefici nell&apos;anno indicato (nel totale dei {ACQUISTO_DEFAULTS.anniProiezione} anni: {eur(totEnergia)}); saldi cumulati in euro di oggi. {descrizioneIpotesi(IPOTESI)}
+        {conIper ? " L'iperammortamento richiede perizia tecnica asseverata; da confermare con il commercialista." : " Effetti fiscali da confermare con il commercialista."}
       </p>
 
       <PdfFooter pagina={pagina} totale={totale} consulente={consulente} />
@@ -191,18 +190,7 @@ export function SezioneAcquisto({ titolo = "Acquisto diretto", lettera, pagina, 
 export function SezionePpa({ lettera, pagina, totale, consulente, company, r, prezzoMedio, kwp, produzioneKwh, f1BollettaKwh }) {
   const durTxt = anniTxt(r.durata);
   const risp = r.risparmioAnnuoCliente;
-  const anniRighe = Math.min(Math.max(1, Math.ceil(r.durata)), 12);
-  const righe = [];
-  if (risp != null && r.spesaAnnuaNetta > 0) {
-    let cum = 0;
-    for (let i = 1; i <= anniRighe; i++) {
-      const frazione = Math.min(1, r.durata - (i - 1));
-      const sp = r.spesaAnnuaNetta * frazione;
-      const con = r.spesaDuranteAnnua * frazione;
-      cum += sp - con;
-      righe.push({ anno: i, senza: sp, con, cum });
-    }
-  }
+  const righe = (r.serieCliente || []).filter((x) => x.inPpa).slice(0, 12).map((x) => ({ anno: x.anno, senza: x.senza, con: x.con, cum: x.cumRisparmio }));
   return (
     <div className="pr-page">
       <div className="pr-running-header">
@@ -236,12 +224,15 @@ export function SezionePpa({ lettera, pagina, totale, consulente, company, r, pr
 
       <h3 className="pr-h3" style={{ marginTop: 10 }}>Vantaggi per il cliente</h3>
       <table className="pr-table">
-        <thead><tr><th></th><th className="num">Annuo</th><th className="num">Totale {durTxt} anni</th></tr></thead>
+        <thead><tr><th></th><th className="num">1° anno</th><th className="num">Totale {durTxt} anni (euro di oggi)</th></tr></thead>
         <tbody>
-          <tr><td>Bolletta attuale</td><td className="num">{eur(r.spesaAnnuaNetta)}</td><td className="num">{eur(r.spesaAnnuaNetta * r.durata)}</td></tr>
+          <tr><td>Bolletta attuale</td><td className="num">{eur(r.spesaAnnuaNetta)}</td><td className="num">{r.spesaSenzaTotale != null ? eur(r.spesaSenzaTotale) : "—"}</td></tr>
           <tr><td>Spesa durante il PPA</td><td className="num">{r.spesaDuranteAnnua != null ? eur(r.spesaDuranteAnnua) : "—"}</td><td className="num">{r.spesaDuranteTotale != null ? eur(r.spesaDuranteTotale) : "—"}</td></tr>
           <tr className="total"><td>Risparmio in bolletta</td><td className="num">{risp != null ? eur(risp) : "—"}</td><td className="num">{r.risparmioTotaleCliente != null ? eur(r.risparmioTotaleCliente) : "—"}</td></tr>
           <tr><td>Spesa annua dopo la scadenza del PPA (impianto di proprietà del cliente)</td><td className="num">{r.spesaDopoAnnua != null ? eur(r.spesaDopoAnnua) : "—"}</td><td className="num" /></tr>
+          {r.risparmioCliente25 != null && (
+            <tr className="total"><td>Risparmio cumulato a {IPOTESI.anni} anni (PPA + impianto di proprietà dopo il PPA)</td><td className="num" /><td className="num">{eur(r.risparmioCliente25)}</td></tr>
+          )}
           {r.spesaDopoAnnua != null && r.spesaAnnuaNetta > 0 && (
             <tr><td>Risparmio annuo dopo il PPA rispetto a oggi{r.risparmioDopoPct != null ? ` (${grp(r.risparmioDopoPct, 1)}%)` : ""}</td><td className="num">{eur(r.spesaAnnuaNetta - r.spesaDopoAnnua)}</td><td className="num" /></tr>
           )}
@@ -252,7 +243,7 @@ export function SezionePpa({ lettera, pagina, totale, consulente, company, r, pr
         <>
           <h3 className="pr-h3" style={{ marginTop: 10 }}>Risparmio anno per anno</h3>
           <table className="pr-table" style={{ fontSize: 8.5 }}>
-            <thead><tr><th>Anno</th><th className="num">Senza PPA</th><th className="num">Con PPA</th><th className="num">Risparmio cumulato</th></tr></thead>
+            <thead><tr><th>Anno</th><th className="num">Senza PPA</th><th className="num">Con PPA</th><th className="num">Risparmio cumulato (euro di oggi)</th></tr></thead>
             <tbody>
               {righe.map((x) => (
                 <tr key={x.anno}><td>{x.anno}</td><td className="num">{eur(x.senza)}</td><td className="num">{eur(x.con)}</td><td className="num">{eur(x.cum)}</td></tr>
@@ -262,10 +253,47 @@ export function SezionePpa({ lettera, pagina, totale, consulente, company, r, pr
         </>
       )}
       <p className="pr-note" style={{ margin: "4px 0 0", fontSize: 8.5 }}>
-        Il risparmio è la differenza tra il prezzo medio attuale e la tariffa fissa sull&apos;energia F1 acquistata, a valori costanti. Valori indicativi, non vincolanti.
+        Il risparmio è la differenza tra il prezzo dell&apos;energia (che cresce del {IPOTESI.aumentoTariffePct}% l&apos;anno) e la tariffa fissa sull&apos;energia F1 acquistata, che cala con il degrado dei pannelli (importi dell&apos;anno; cumulato in euro di oggi, svalutazione {IPOTESI.svalutazionePct}%). Valori indicativi, non vincolanti.
       </p>
 
       <PdfFooter pagina={pagina} totale={totale} consulente={consulente} />
     </div>
+  );
+}
+
+// Proiezione del noleggio (PDF): benefici che crescono, rata fissa, saldo in euro di oggi.
+const ANNI_NOLEGGIO = [1, 5, 10, 15, 20, 25];
+export function ProiezioneNoleggioPdf({ prn, anniNoleggio }) {
+  const righe = prn.righe.filter((r) => ANNI_NOLEGGIO.includes(r.anno) || r.anno === anniNoleggio);
+  const saldo = (v) => `${v < 0 ? "− " : "+ "}${eur(Math.abs(v))}`;
+  return (
+    <>
+      <h3 className="pr-h3" style={{ marginTop: 8 }}>Proiezione a {prn.righe.length} anni (noleggio di {anniTxt(anniNoleggio)} anni)</h3>
+      <table className="pr-table" style={{ fontSize: 8.5 }}>
+        <thead>
+          <tr>
+            <th>Anno</th>
+            <th className="num">Benefici energetici</th>
+            <th className="num">Deduzione</th>
+            <th className="num">Rata</th>
+            <th className="num">Saldo cumulato</th>
+          </tr>
+        </thead>
+        <tbody>
+          {righe.map((r) => (
+            <tr key={r.anno}>
+              <td>{r.anno}</td>
+              <td className="num">{eur(r.benefici)}</td>
+              <td className="num">{r.deduzione ? eur(r.deduzione) : "—"}</td>
+              <td className="num">{r.rata ? `− ${eur(r.rata)}` : "—"}</td>
+              <td className="num">{saldo(r.cumulato)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="pr-note" style={{ margin: "3px 0 0", fontSize: 8 }}>
+        Importi dell&apos;anno indicato; saldo cumulato in euro di oggi. {descrizioneIpotesi(IPOTESI)}
+      </p>
+    </>
   );
 }

@@ -24,12 +24,21 @@ export function PpaChart({ r, print = false, compact = false }) {
   const rec = r.daRecuperare;
   const durata = r.durata;
   const yMin = -rec;
-  const yMax = Math.max(r.ricavoAnnuo * durata - rec, rec * 0.15, 1);
+  const val = (t) => (r.cumulatoAl ? r.cumulatoAl(t) : -rec + r.ricavoAnnuo * t);
+  const yMax = Math.max(val(durata), rec * 0.15, 1);
   const x = (v) => L + (v / durata) * (W - L - Rm);
   const y = (v) => T + (1 - (v - yMin) / (yMax - yMin || 1)) * (H - T - B);
-  const val = (t) => -rec + r.ricavoAnnuo * t;
   const inside = Number.isFinite(r.anniRientro) && r.anniRientro < durata;
   const tb = inside ? r.anniRientro : durata;
+  const curva = (t0, t1) => {
+    const pts = [];
+    const n = 24;
+    for (let i = 0; i <= n; i++) {
+      const t = t0 + ((t1 - t0) * i) / n;
+      pts.push(`${x(t)},${y(i === 0 && t0 === tb && inside ? 0 : val(t))}`);
+    }
+    return pts.join(" ");
+  };
   const step = durata > 8 ? 2 : 1;
   const xt = [];
   for (let t = 0; t <= durata + 0.001; t += step) xt.push(t);
@@ -47,10 +56,10 @@ export function PpaChart({ r, print = false, compact = false }) {
       {xt.map((t) => (
         <text key={t} x={x(t)} y={H - (compact ? 6 : 10)} textAnchor="middle">{t}</text>
       ))}
-      <polyline fill="none" stroke={inside ? C.ppa : C.crit} strokeWidth="3" points={`${x(0)},${y(val(0))} ${x(tb)},${y(val(tb))}`} />
+      <polyline fill="none" stroke={inside ? C.ppa : C.crit} strokeWidth="3" points={curva(0, tb)} />
       {inside && (
         <>
-          <polyline fill="none" stroke={C.good} strokeWidth="3" points={`${x(tb)},${y(0)} ${x(durata)},${y(val(durata))}`} />
+          <polyline fill="none" stroke={C.good} strokeWidth="3" points={curva(tb, durata)} />
           <circle cx={x(tb)} cy={y(0)} r="5" fill={C.bg} stroke={C.ink} strokeWidth="2" />
           <text x={x(tb)} y={y(0) - 10} textAnchor="middle" style={{ fill: C.ink, fontWeight: 700 }}>pareggio {anniTxt(tb)} anni</text>
         </>
@@ -374,7 +383,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
       )}
 
       <div className="hint" style={{ marginTop: 14 }}>
-        Come si calcola: ricavo annuo = (kWh F1 venduti × tariffa fissa) + ((produzione totale − kWh F1 venduti) × tariffa GSE) · tempo di rientro = (costo effettivo − anticipo) ÷ ricavo annuo · tariffa necessaria = ((costo effettivo − anticipo) ÷ anni di rientro − ricavo GSE annuo) ÷ kWh F1 venduti. I kWh F1 venduti si calcolano mese per mese: per ogni mese il minore tra produzione dell&apos;impianto e consumo F1 in bolletta; la somma dei 12 mesi è il totale. Valori IVA esclusa.
+        Come si calcola: ricavo annuo = (kWh F1 venduti × tariffa fissa) + ((produzione totale − kWh F1 venduti) × tariffa GSE) · tempo di rientro = anni in cui i ricavi cumulati (pannelli −0,5% l'anno, GSE +5% l'anno, euro di oggi con svalutazione 1,5%) coprono (costo effettivo − anticipo); il ricavo annuo qui sopra è quello del primo anno · tariffa necessaria = ((costo effettivo − anticipo) ÷ anni di rientro − ricavo GSE annuo) ÷ kWh F1 venduti. I kWh F1 venduti si calcolano mese per mese: per ogni mese il minore tra produzione dell&apos;impianto e consumo F1 in bolletta; la somma dei 12 mesi è il totale. Valori IVA esclusa.
       </div>
     </section>
   );

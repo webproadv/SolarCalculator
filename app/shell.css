@@ -249,3 +249,11 @@
   .pr-compact .pr-cashflow-table td, .pr-compact .pr-cashflow-table th{ padding-top:3px !important; padding-bottom:3px !important; }
   .pr-compact .pr-cashflow-title{ margin-top:4px !important; }
 }
+.grid-4{ display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+.app-content .grid-4 > .card + .card{ margin-top:0; }
+@media (max-width:900px){ .grid-4{ grid-template-columns:repeat(2,1fr); } }
+@media print{
+  .pr-compact .pr-noleggio-table td{ padding-top:3px !important; padding-bottom:3px !important; }
+  .pr-compact .pr-noleggio-highlight{ margin-top:6px !important; padding-top:6px !important; padding-bottom:6px !important; }
+  .pr-compact .pr-note{ margin-top:3px !important; }
+}
