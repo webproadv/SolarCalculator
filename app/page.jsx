@@ -1853,7 +1853,7 @@ function Dashboard({
 
   // "Stampa Analisi": prima si sceglie quali soluzioni inserire e il consulente.
   const [stampaAperta, setStampaAperta] = useState(false);
-  const [stampaSel, setStampaSel] = useState({ acquisto: true, noleggio: true, ppa: true, business: false, bpTotale: true });
+  const [stampaSel, setStampaSel] = useState({ acquisto: true, noleggio: true, ppa: true, business: false });
   const [consulenteId, setConsulenteId] = useState(CONSULENTE_PREDEFINITO);
   useEffect(() => {
     try {
@@ -3107,7 +3107,6 @@ function PrintReport({
         opzioni: opzioniAcquisto,
       })
     : null;
-  const bpTotale = selezione?.bpTotale !== false;
   const bp = conBusiness
     ? businessPlanImmissione({
         produzioneKwh: produzioneAnnuaTotaleKwh,
@@ -3115,7 +3114,6 @@ function PrintReport({
         prezzoMedio: econ.prezzoMedio,
         tariffaGse: quote.input.tariffaGSE,
         costoImpianto,
-        immissioneTotale: bpTotale,
       })
     : null;
   const oggi = new Date().toLocaleDateString("it-IT");
@@ -3575,7 +3573,6 @@ function PrintReport({
           company={company}
           bp={bp}
           kwp={kwp}
-          immissioneTotale={bpTotale}
         />
       )}
 

@@ -18,7 +18,7 @@ export const MODALITA = [
   { id: "acquisto", nome: "Acquisto diretto", nota: "Il cliente compra l'impianto, con ammortamento fiscale" },
   { id: "noleggio", nome: "Noleggio operativo", nota: "Rata mensile, impianto noleggiato" },
   { id: "ppa", nome: "PPA", nota: "Il cliente compra l'energia a tariffa fissa" },
-  { id: "business", nome: "Business Plan Immissione", nota: "Tabella anno per anno su 30 anni: autoconsumo, GSE, CER, costi, flusso di cassa" },
+  { id: "business", nome: "Business Plan Immissione", nota: "Tabella anno per anno su 20 anni: autoconsumo, GSE, CER, costi, flusso di cassa" },
 ];
 
 // Finestra mostrata premendo "Stampa Analisi".
@@ -51,15 +51,6 @@ export function StampaDialog({ aperta, onChiudi, onStampa, selezione, setSelezio
               </label>
             );
           })}
-          {selezione.business && (
-            <label className="stampa-opz" style={{ marginLeft: 26 }}>
-              <input type="checkbox" checked={Boolean(selezione.bpTotale)} onChange={(e) => set("bpTotale", e.target.checked)} />
-              <span>
-                <b>Immissione totale</b>
-                <small>{selezione.bpTotale ? "Tutta la produzione è ceduta: nessun autoconsumo" : "Usa la quota di autoconsumo calcolata per il progetto"}</small>
-              </span>
-            </label>
-          )}
         </fieldset>
 
         <fieldset className="stampa-gruppo">
@@ -308,8 +299,8 @@ export function ProiezioneNoleggioPdf({ prn, anniNoleggio }) {
   );
 }
 
-// Business Plan Immissione: 30 anni di autoconsumo, GSE, CER, costi e flusso di cassa.
-export function SezioneBusinessPlan({ lettera, pagina, totale, consulente, company, bp, kwp, immissioneTotale }) {
+// Business Plan Immissione: 20 anni di autoconsumo, GSE, CER, costi e flusso di cassa.
+export function SezioneBusinessPlan({ lettera, pagina, totale, consulente, company, bp, kwp }) {
   const ANNI = bp.righe.length;
   const k = (v) => grp(v, 0);
   const t3 = (v) => (v > 0 ? grp(v, 3) : "—");
@@ -324,7 +315,7 @@ export function SezioneBusinessPlan({ lettera, pagina, totale, consulente, compa
       </div>
       <h2 className="pr-h2"><span className="pr-section-tag pr-tag-acquisto">{lettera}</span>Business Plan Immissione — {ANNI} anni</h2>
       <p className="pr-lead" style={{ marginBottom: 8 }}>
-        {immissioneTotale ? "Impianto a immissione totale: tutta l'energia prodotta è ceduta alla rete." : "Impianto con autoconsumo: la quota non autoconsumata è ceduta alla rete."} {grp(kwp, 2)} kWp. Valori IVA esclusa.
+        Autoconsumo valorizzato al prezzo dell'energia; la quota non autoconsumata è ceduta alla rete (GSE) e in parte condivisa in CER. {grp(kwp, 2)} kWp. Valori IVA esclusa.
       </p>
 
       <div className="pb-kpis">
@@ -353,7 +344,7 @@ export function SezioneBusinessPlan({ lettera, pagina, totale, consulente, compa
         </thead>
         <tbody>
           {bp.costoImpianto > 0 && (
-            <tr><td>0</td><td colSpan="9" className="num">Investimento</td><td className="num" /><td className="num" /><td className="num">{saldo(-bp.costoImpianto)}</td></tr>
+            <tr><td>0</td><td colSpan="9" /><td className="num" /><td className="num" /><td className="num">{saldo(-bp.costoImpianto)}</td></tr>
           )}
           {bp.righe.map((r) => (
             <tr key={r.anno}>
@@ -375,7 +366,7 @@ export function SezioneBusinessPlan({ lettera, pagina, totale, consulente, compa
       <p className="pr-note" style={{ margin: "4px 0 0", fontSize: 7.5 }}>
         Importi dell&apos;anno indicato, in euro di quell&apos;anno; il cumulato è in euro di oggi (svalutazione {IPOTESI.svalutazionePct}% l&apos;anno) e parte dall&apos;investimento.
         GSE e CER durano {IPOTESI.durataGseAnni} anni; CER: {BUSINESS_PLAN.quotaCerPct}% dell&apos;energia ceduta a {grp(BUSINESS_PLAN.tariffaCer, 2)} €/kWh costanti. Costi di gestione: {BUSINESS_PLAN.costiGestionePct}% l&apos;anno del valore dell&apos;impianto ({eur(bp.costiAnnui)}), costanti.
-        Pannelli −{IPOTESI.degradoPct}% l&apos;anno, tariffe energetiche e GSE +{IPOTESI.aumentoTariffePct}% l&apos;anno. Dopo il ventesimo anno l&apos;energia ceduta non è remunerata.
+        Pannelli −{IPOTESI.degradoPct}% l&apos;anno, tariffe energetiche e GSE +{IPOTESI.aumentoTariffePct}% l&apos;anno.
       </p>
 
       <PdfFooter pagina={pagina} totale={totale} consulente={consulente} />
