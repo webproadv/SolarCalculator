@@ -233,6 +233,6 @@ Dove si applicano: "Vantaggi economici" (rientro e card "Benefici nel tempo"), A
 
 ## Business Plan Immissione (opzione di stampa)
 
-Terza voce nella finestra di "Stampa Analisi": tabella anno per anno da 1 a 20 (durata di GSE e CER) con autoconsumo (kWh, €/kWh, risparmio), energia ceduta al GSE (kWh, tariffa, ricavo), energia condivisa in CER (70% dell'energia ceduta × 0,07 €/kWh fisso, 20 anni), costi di gestione (1% l'anno del valore dell'impianto, costanti), flusso di cassa e cumulato in euro di oggi. L'autoconsumo è sempre calcolato con la quota del progetto (la parte restante è ceduta al GSE). Calcolo in `businessPlanImmissione()` (`lib/proiezione.js`), pagina in `SezioneBusinessPlan` (`app/StampaSezioni.jsx`).
+Terza voce nella finestra di "Stampa Analisi": tabella anno per anno da 1 a 20 (durata di GSE e CER) con autoconsumo (kWh costanti nel tempo, €/kWh, risparmio), energia ceduta al GSE (kWh, tariffa, ricavo), energia condivisa in CER (70% dell'energia ceduta × 0,07 €/kWh fisso, 20 anni), costi di gestione (1% l'anno del valore dell'impianto, costanti), flusso di cassa e cumulato in euro di oggi. L'autoconsumo è sempre calcolato con la quota del progetto (la parte restante è ceduta al GSE). Calcolo in `businessPlanImmissione()` (`lib/proiezione.js`), pagina in `SezioneBusinessPlan` (`app/StampaSezioni.jsx`).
 
 Ogni pagina dei PDF riporta "Calcoli indicativi, non vincolanti" nel piè di pagina; in dashboard la dicitura sta sotto il titolo di ogni fase.
