@@ -15,6 +15,7 @@ const anniTxt = (v) => grp(v, 1).replace(/,0$/, "");
 
 export const MODALITA = [
   { id: "acquisto", nome: "Acquisto diretto", nota: "Il cliente compra l'impianto" },
+  { id: "ordinario", nome: "Acquisto con ammortamento ordinario", nota: "Il cliente compra e deduce l'ammortamento ordinario" },
   { id: "noleggio", nome: "Noleggio operativo", nota: "Rata mensile, impianto noleggiato" },
   { id: "ppa", nome: "PPA", nota: "Il cliente compra l'energia a tariffa fissa" },
 ];
@@ -106,7 +107,7 @@ export function ConsulenteDialog({ titolo, onChiudi, onConferma, consulenteId, s
 const ANNI_STAMPA = [1, 2, 3, 5, 7, 10, 12, 15, 20, 25];
 
 // Sezione "Acquisto diretto": cosa spende e cosa incassa il cliente.
-export function SezioneAcquisto({ lettera, pagina, totale, consulente, company, a, kwp, batteriaKwh, econ, opzioni, children }) {
+export function SezioneAcquisto({ titolo = "Acquisto diretto", lettera, pagina, totale, consulente, company, a, kwp, batteriaKwh, econ, opzioni, children }) {
   const { p, semplice, iper, conFisco, conIper, costo } = a;
   const beneficio = econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER;
   const righe = p.righe.filter((r) => ANNI_STAMPA.includes(r.anno));
@@ -114,9 +115,9 @@ export function SezioneAcquisto({ lettera, pagina, totale, consulente, company, 
     <div className="pr-page pr-compact">
       <div className="pr-running-header">
         <span>{company.ragioneSociale}</span>
-        <span>Sezione {lettera} — Acquisto diretto</span>
+        <span>Sezione {lettera} — {titolo}</span>
       </div>
-      <h2 className="pr-h2"><span className="pr-section-tag pr-tag-acquisto">{lettera}</span>Soluzione economica — Acquisto diretto</h2>
+      <h2 className="pr-h2"><span className="pr-section-tag pr-tag-acquisto">{lettera}</span>Soluzione economica — {titolo}</h2>
       <p className="pr-lead" style={{ marginBottom: 10 }}>Il cliente acquista l&apos;impianto e incassa tutti i benefici energetici. Valori IVA esclusa.</p>
 
       <div className="pb-kpis">

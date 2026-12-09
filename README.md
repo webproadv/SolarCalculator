@@ -212,7 +212,7 @@ Nuovo look "Verde energia" e layout adatto al telefono, senza toccare la logica 
 
 Il pulsante **"Stampa analisi"** apre prima una finestra di scelta (`StampaDialog` in `app/StampaSezioni.jsx`):
 
-- **Cosa stampare**: una o più tra *Acquisto diretto*, *Noleggio operativo*, *PPA* (la PPA è disponibile solo se il calcolo PPA è pronto). Ogni modalità ha la propria sezione dedicata nel PDF, con lettere di sezione e "Pagina X di N" calcolati dinamicamente.
+- **Cosa stampare**: una o più tra *Acquisto diretto*, *Acquisto con ammortamento ordinario* (sezione a sé, con risparmio fiscale e saldo cumulato), *Noleggio operativo*, *PPA* (la PPA è disponibile solo se il calcolo PPA è pronto). Ogni modalità ha la propria sezione dedicata nel PDF, con lettere di sezione e "Pagina X di N" calcolati dinamicamente.
 - **Consulente**: scelta tra quelli di `lib/consulenti.js` (Maurizio Galli, Mirko Iovenitti — Sales Director). L'ultima scelta è ricordata in `localStorage` (`consulenteId`). Per aggiungerne uno basta una nuova voce nella lista.
 - La sezione **PPA** è vista dal lato cliente (risparmio, costo energia, flussi di cassa del cliente), non i KPI di 3G Trade. La sezione **Acquisto diretto** usa `analisiAcquisto()` (`lib/calc.js`), la stessa funzione della schermata.
 - Intestazione di pagina: solo il logo 3G Trade. Il consulente compare solo nel piè di pagina (nome, ruolo, telefono, email); nessun URL nel footer.

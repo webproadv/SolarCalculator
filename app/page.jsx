@@ -1847,7 +1847,7 @@ function Dashboard({
 
   // "Stampa Analisi": prima si sceglie quali soluzioni inserire e il consulente.
   const [stampaAperta, setStampaAperta] = useState(false);
-  const [stampaSel, setStampaSel] = useState({ acquisto: true, noleggio: true, ppa: true });
+  const [stampaSel, setStampaSel] = useState({ acquisto: true, ordinario: true, noleggio: true, ppa: true });
   const [consulenteId, setConsulenteId] = useState(CONSULENTE_PREDEFINITO);
   useEffect(() => {
     try {
@@ -2988,12 +2988,13 @@ function PrintReport({
   const extra = posaPdf ? 1 : 0;
   // Soluzioni economiche scelte nella finestra di stampa, in ordine fisso.
   const conAcquisto = Boolean(selezione?.acquisto);
+  const conOrdinario = Boolean(selezione?.ordinario);
   const conNoleggio = Boolean(selezione?.noleggio);
   const conPpa = Boolean(selezione?.ppa) && ppaPronto;
-  const nModi = [conAcquisto, conNoleggio, conPpa].filter(Boolean).length;
+  const nModi = [conAcquisto, conOrdinario, conNoleggio, conPpa].filter(Boolean).length;
   const totalePagine = 5 + extra + nModi;
   const paginaC = 4 + extra;
-  let lett = 3; // A, B, C già assegnate
+  let lett = 2; // A, B, C già assegnate (indice dell'ultima)
   let pag = paginaC;
   const prossima = () => {
     lett += 1;
@@ -3001,28 +3002,34 @@ function PrintReport({
     return { lettera: String.fromCharCode(65 + lett), pagina: pag };
   };
   const sAcq = conAcquisto ? prossima() : null;
+  const sOrd = conOrdinario ? prossima() : null;
   const sNol = conNoleggio ? prossima() : null;
   const sPpa = conPpa ? prossima() : null;
   const letteraDati = String.fromCharCode(65 + lett + 1);
   const elencoSezioni = [
     "A) Producibilità", "B) Dimensionamento", "C) Andamento mensile",
     sAcq && `${sAcq.lettera}) Acquisto diretto`,
+    sOrd && `${sOrd.lettera}) Acquisto con ammortamento ordinario`,
     sNol && `${sNol.lettera}) Noleggio operativo`,
     sPpa && `${sPpa.lettera}) PPA`,
     `${letteraDati}) Dati di partenza`,
   ].filter(Boolean).join(", ");
-  const analisiAcq = conAcquisto
-    ? analisiAcquisto({
-        costoImpianto,
-        beneficioAnnuo: econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER,
-        kwp,
-        batteriaKwh,
-        produzioneKwh: produzioneAnnuaTotaleKwh,
-        consumoKwh: quote.input.consumoAnnuoKwh,
-        costoAccumuloStimato: batteriaKwh * DEFAULTS.costoKwhBatteria,
-        opzioni: opzioniAcquisto,
-      })
-    : null;
+  // "Acquisto diretto" resta senza effetti fiscali (o con iperammortamento, se scelto
+  // nella schermata); "Acquisto con ammortamento ordinario" è una sezione a sé.
+  const opzAcq = { ...opzioniAcquisto, fiscale: opzioniAcquisto.fiscale === "iper" ? "iper" : "nessuno" };
+  const opzOrd = { ...opzioniAcquisto, fiscale: "ordinario" };
+  const calcolaAcq = (opzioni) => analisiAcquisto({
+    costoImpianto,
+    beneficioAnnuo: econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER,
+    kwp,
+    batteriaKwh,
+    produzioneKwh: produzioneAnnuaTotaleKwh,
+    consumoKwh: quote.input.consumoAnnuoKwh,
+    costoAccumuloStimato: batteriaKwh * DEFAULTS.costoKwhBatteria,
+    opzioni,
+  });
+  const analisiAcq = conAcquisto ? calcolaAcq(opzAcq) : null;
+  const analisiOrd = conOrdinario ? calcolaAcq(opzOrd) : null;
   const oggi = new Date().toLocaleDateString("it-IT");
   const coperturaSuperficiePct = quote.roof.maxArrayAreaMeters2
     ? Math.min(100, Math.round((areaUtileStimataM2 / quote.roof.maxArrayAreaMeters2) * 100))
@@ -3370,7 +3377,40 @@ function PrintReport({
           kwp={kwp}
           batteriaKwh={batteriaKwh}
           econ={econ}
-          opzioni={opzioniAcquisto}
+          opzioni={opzAcq}
+        >
+          <PrintCashFlowTable
+            title="Oggi, senza impianto (un anno)"
+            rows={[{ label: "Bolletta", uscita: flusso.senzaImpianto.uscita }]}
+            saldo={flusso.senzaImpianto.saldo}
+            delta={flusso.senzaImpianto.delta}
+          />
+          <PrintCashFlowTable
+            title="Con impianto di proprietà (un anno)"
+            rows={[
+              { label: "Ricavo GSE", entrata: flusso.dopoNoleggio.ricavoGSE },
+              { label: "Ricavo CER", entrata: flusso.dopoNoleggio.ricavoCER },
+              { label: "Bolletta residua", uscita: flusso.dopoNoleggio.bollettaResidua },
+            ]}
+            saldo={flusso.dopoNoleggio.saldo}
+            delta={flusso.dopoNoleggio.delta}
+          />
+        </SezioneAcquisto>
+      )}
+
+      {sOrd && (
+        <SezioneAcquisto
+          lettera={sOrd.lettera}
+          pagina={sOrd.pagina}
+          totale={totalePagine}
+          consulente={consulente}
+          company={company}
+          a={analisiOrd}
+          kwp={kwp}
+          batteriaKwh={batteriaKwh}
+          econ={econ}
+          opzioni={opzOrd}
+          titolo="Acquisto con ammortamento ordinario"
         >
           <PrintCashFlowTable
             title="Oggi, senza impianto (un anno)"
