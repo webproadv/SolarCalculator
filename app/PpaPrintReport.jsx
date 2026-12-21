@@ -207,6 +207,9 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
                 <tr className="total"><td>Ricavo totale</td><td className="num">{eur(r.ricavoAnnuo)}</td><td className="num">{eur(r.ricavoTotale)}</td></tr>
                 <tr><td>− Costo effettivo impianto</td><td className="num"></td><td className="num">− {eur(r.costo)}</td></tr>
                 <tr><td>+ Anticipo del cliente</td><td className="num"></td><td className="num">+ {eur(r.anticipo)}</td></tr>
+                {r.assicurazioneTotale > 0 && (
+                  <tr><td>− Assicurazione ({eur(r.assicurazioneAnnua)} l&apos;anno)</td><td className="num"></td><td className="num">− {eur(r.assicurazioneTotale)}</td></tr>
+                )}
                 <tr className="total"><td>Guadagno netto</td><td className="num"></td><td className="num">{eur(r.guadagnoNetto)}</td></tr>
               </tbody>
             </table>

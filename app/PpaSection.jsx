@@ -71,8 +71,11 @@ export function PpaChart({ r, print = false, compact = false }) {
   );
 }
 
-export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKwh, mensile, prezzoMedio, costoListino, onAuto }) {
+export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKwh, mensile, prezzoMedio, costoListino, onAuto, listinoPpa, onAssicurazione, onRipristinaListino }) {
   const { modo, costo, anticipo, tariffa, durata, anni, gse } = inp;
+  const lp = listinoPpa || null;
+  const lpInfo = lp?.info || null;
+  const an3 = lp?.analisi || null;
   const mk = (k) => (v) => setInp((p) => ({ ...p, [k]: v }));
   const setModo = mk("modo"), setCosto = mk("costo"), setAnticipo = mk("anticipo"), setTariffa = mk("tariffa");
   const setDurata = mk("durata"), setAnni = mk("anni"), setGse = mk("gse");
@@ -127,7 +130,16 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
           <div className="field">
             <label>Costo effettivo impianto (€)</label>
             <input type="number" min="0" step="100" inputMode="decimal" placeholder="es. 42000" value={costo} onChange={(e) => cambiaCosto(e.target.value)} />
-            <p className="hint">Il costo reale per noi (più basso del prezzo di listino){costoListino > 0 ? ` — listino proposto in Dimensionamento: ${eur(costoListino)}` : ""}.</p>
+            {lpInfo ? (
+              <p className="hint">
+                Costo interno da listino 3G Trade {lp.versione}{lp.fallback ? " (copia integrata)" : ""}: {eur(lpInfo.totale)}
+                {" "}(impianto {eur(lpInfo.impianto)}{lpInfo.moduliBatteria > 0 ? ` + ${lpInfo.moduliBatteria} moduli batteria ${eur(lpInfo.batterie)}` : ""}), assicurazione esclusa: è una voce a parte qui sotto.
+                {lpInfo.fuoriListino ? " Potenza fuori listino (20–100 kWp): costo estrapolato, da verificare." : ""}
+                {lp.costoManuale ? <>{" "}Costo modificato a mano.{" "}<button type="button" className="link-btn" onClick={onRipristinaListino}>Ripristina costo interno</button></> : null}
+              </p>
+            ) : (
+              <p className="hint">Il costo reale per noi (più basso del prezzo di listino){costoListino > 0 ? ` — listino proposto in Dimensionamento: ${eur(costoListino)}` : ""}.</p>
+            )}
           </div>
           <div className="field">
             <label>Anticipo del cliente (€)</label>
@@ -227,7 +239,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
         <div className="ppa-kpi"><div className="v">{pronto ? eur(r.daRecuperare) : "—"}</div><div className="l">Da recuperare<br />(costo effettivo − anticipo)</div></div>
         <div className="ppa-kpi"><div className="v">{pronto ? eur(r.ricavoAnnuo) : "—"}</div><div className="l">Ricavo annuo<br />(vendita F1 + GSE)</div></div>
         <div className="ppa-kpi hl"><div className="v">{pronto && Number.isFinite(r.anniRientro) ? `${grp(r.anniRientro, 2)} anni` : "—"}</div><div className="l">Tempo di rientro<br />({modo === 1 ? "calcolato" : "scelto"})</div></div>
-        <div className="ppa-kpi good"><div className="v">{pronto ? eur(r.guadagnoNetto) : "—"}</div><div className="l">Guadagno netto<br />a fine accordo</div></div>
+        <div className="ppa-kpi good"><div className="v">{pronto ? eur(r.guadagnoNetto) : "—"}</div><div className="l">Guadagno netto<br />a fine accordo{r.assicurazioneTotale > 0 ? " (dopo assicurazione)" : ""}</div></div>
       </div>
 
       {pronto && (
@@ -242,6 +254,30 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
             <div className="v">{r.roiAnnuoPct != null ? `${grp(r.roiAnnuoPct, 1)} %` : "—"}</div>
             <div className="s">ritorno totale ÷ {durTxt} anni</div>
           </div>
+        </div>
+      )}
+
+      {pronto && an3 && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <h3>Lato 3G Trade — assicurazione, margine e IRR</h3>
+          <div className="card-note">Costo impianto e assicurazione sono voci separate; l&apos;assicurazione è già nel guadagno netto e nei ritorni qui sopra. Importi in euro di oggi, IVA esclusa.</div>
+          <div className="field" style={{ maxWidth: 320 }}>
+            <label htmlFor="ppa-ass">Assicurazione annua (€)</label>
+            <input id="ppa-ass" type="number" min="0" step="10" inputMode="decimal" placeholder={lpInfo ? String(lpInfo.assicurazioneAnnua) : "es. 800"} value={lp.assicurazioneAuto ? "" : inp.assicurazione} onChange={(e) => onAssicurazione && onAssicurazione(e.target.value)} />
+            <p className="hint">{lp.assicurazioneAuto && lpInfo ? `Da listino (2% del costo interno): ${eur(lpInfo.assicurazioneAnnua, 2)} l'anno.` : "Valore modificato a mano; svuota il campo per tornare al listino."} Si paga per tutti i {durTxt} anni dell&apos;accordo.</p>
+          </div>
+          <table className="ppa-table">
+            <tbody>
+              <tr><td>Costo impianto PPA<small>costo interno{lpInfo && lpInfo.moduliBatteria > 0 ? ", batterie incluse a 2.000 €/modulo" : ""}</small></td><td className="num">{eur(an3.investimento)}</td></tr>
+              <tr><td>Assicurazione sull&apos;intera durata<small>{eur(an3.assicurazioneAnnua, 2)} × {durTxt} anni</small></td><td className="num">{eur(an3.assicurazioneTotale)}</td></tr>
+              <tr><td>Costi totali 3G Trade</td><td className="num">{eur(an3.costiTotali)}</td></tr>
+              <tr className="sum"><td>Margine 3G Trade con assicurazione{an3.investimento > 0 ? <small>{grp((an3.margineTotale / an3.investimento) * 100, 1)} % del costo impianto · {eur(an3.margineAnnuoMedio)} l&apos;anno</small> : null}</td><td className="num">{eur(an3.margineTotale)}</td></tr>
+              <tr><td>Rientro con assicurazione</td><td className="num">{an3.paybackAnni != null ? `${grp(an3.paybackAnni, 1)} anni` : "oltre la durata"}</td></tr>
+              <tr><td>IRR annuo<small>tasso di rendimento interno sui flussi annuali</small></td><td className="num">{an3.irrAnnuo != null ? `${grp(an3.irrAnnuo * 100, 1)} %` : "—"}</td></tr>
+              <tr><td>IRR complessivo<small>(1 + IRR annuo)<sup>{an3.durataAnni}</sup> − 1, rendimento composto sull&apos;intera durata</small></td><td className="num">{an3.irrComplessivo != null ? `${grp(an3.irrComplessivo * 100, 0)} %` : "—"}</td></tr>
+              <tr><td>Ritorno semplice complessivo<small>margine ÷ capitale investito (costo − anticipo)</small></td><td className="num">{an3.roiComplessivo != null ? `${grp(an3.roiComplessivo * 100, 0)} %` : "—"}</td></tr>
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -308,6 +344,9 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
                   <tr className="sum"><td>Ricavo totale</td><td className="num">{eur(r.ricavoAnnuo)}</td><td className="num">{eur(r.ricavoTotale)}</td></tr>
                   <tr className="sub"><td>− Costo effettivo impianto</td><td></td><td className="num">− {eur(r.costo)}</td></tr>
                   <tr className="sub"><td>+ Anticipo del cliente</td><td></td><td className="num">+ {eur(r.anticipo)}</td></tr>
+                  {r.assicurazioneTotale > 0 && (
+                    <tr className="sub"><td>− Assicurazione<small>{eur(r.assicurazioneAnnua)} l&apos;anno × {durTxt} anni, in euro di oggi</small></td><td className="num">− {eur(r.assicurazioneAnnua)}</td><td className="num">− {eur(r.assicurazioneTotale)}</td></tr>
+                  )}
                   <tr className="sum"><td>Guadagno netto</td><td></td><td className="num">{eur(r.guadagnoNetto)}</td></tr>
                 </tbody>
               </table>
