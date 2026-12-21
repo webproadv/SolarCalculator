@@ -3104,6 +3104,8 @@ function Dashboard({
         f1BollettaKwh={ppaF1BollettaKwh}
         mensile={ppaMensile}
         consulente={consulente}
+        listinoPpa={ppaListino}
+        analisi3G={ppa3G}
       />
     </div>
   );
