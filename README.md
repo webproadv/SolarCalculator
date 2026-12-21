@@ -233,6 +233,8 @@ I calcoli sono in `lib/listino.js` (funzioni pure, test con `npm test`):
 - **PPA**: il costo impianto è il **costo interno** di listino + batterie a 2.000 €/modulo, modificabile. L'**assicurazione** (2% del costo interno, modificabile) è una voce a parte, si paga per tutti gli anni della PPA e riduce margine, guadagno netto e ritorni di 3G Trade (`assicurazioneAnnua` in `calcolaPpa` e `configurazioneOttimale`, `lib/ppa.js`; senza il parametro i risultati sono identici a prima). Come il resto del modello PPA, gli importi sono in euro di oggi. Rientro e tariffa necessaria restano calcolati sui soli ricavi (come prima); il rientro "con assicurazione" è nella card "Lato 3G Trade".
 - **IRR**: la card "Lato 3G Trade" (sezione PPA) mostra l'IRR annuo (flussi annuali: anno 0 = anticipo − costo impianto; anni successivi = ricavi − assicurazione) e l'IRR complessivo, definito come (1 + IRR annuo)^anni − 1; accanto, il ritorno semplice margine ÷ capitale investito.
 
+- **Acquisto**: con l'ammortamento ordinario vale il prezzo di listino (o quello modificato). Scegliendo l'iperammortamento si somma una maggiorazione di 380 €/kWp (`ACQUISTO_DEFAULTS.maggiorazioneIperEurKwp`, in `lib/calc.js`) per l'obbligo di usare pannelli 3Sun ad alta efficienza prodotti in Italia, più costosi: la maggiorazione è mostrata in evidenza in pagina e nel PDF di stampa, e la tabella dell'iperammortamento parte dal costo maggiorato (soggetto ai massimali di costo). Le opzioni fiscali dell'Acquisto sono ora salvate col progetto.
+
 ## Ipotesi di proiezione pluriennale
 
 Tutti i calcoli a più anni (dashboard e PDF) usano le ipotesi di `lib/proiezione.js` (`IPOTESI`), modificabili in un solo punto:

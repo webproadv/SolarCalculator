@@ -31,6 +31,7 @@ import {
   flussoCassaNoleggio,
   ACQUISTO_DEFAULTS,
   analisiAcquisto,
+  maggiorazione3Sun,
 } from "../lib/calc";
 import { pdfDownloadFilename, pdfPpaFilename } from "../lib/naming";
 
@@ -2005,7 +2006,7 @@ function Dashboard({
       const r = await fetch("/api/pdf-acquisto", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ fields: buildAcquistoFieldMap({ ...data, payback }) }),
+        body: JSON.stringify({ fields: buildAcquistoFieldMap({ ...data, costoImpianto: costoAcquisto, payback: paybackAcquisto }) }),
       });
       if (!r.ok) {
         const errData = await r.json().catch(() => ({}));
@@ -2228,6 +2229,9 @@ function Dashboard({
   // Rientro con degrado dei pannelli, tariffe +4%, GSE +1%, CER e svalutazione (euro di oggi).
   const componentiBenefici = { risparmioBolletta: econ.risparmioBolletta, ricavoGSE: econ.ricavoGSE, ricavoCER: econ.ricavoCER };
   const payback = rientroProiettato(costoImpianto, componentiBenefici);
+  // Acquisto con iperammortamento: prezzo + maggiorazione per i pannelli 3Sun (vale anche nel PDF Acquisto).
+  const costoAcquisto = costoImpianto > 0 ? costoImpianto + maggiorazione3Sun(kwp, opzioniAcquisto.fiscale) : 0;
+  const paybackAcquisto = costoAcquisto === costoImpianto ? payback : rientroProiettato(costoAcquisto, componentiBenefici);
   const serieB = serieBenefici(componentiBenefici);
   const noleggio = noleggioOperativo({
     costoImpianto,
