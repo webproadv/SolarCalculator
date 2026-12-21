@@ -222,6 +222,17 @@ Il pulsante **"Stampa analisi"** apre prima una finestra di scelta (`StampaDialo
 - Anche i pulsanti **PDF Noleggio**, **PDF Acquisto** e **PDF PPA** chiedono prima il consulente (`ConsulenteDialog`).
 - Il PDF usa `@page { margin: 0 }` (stile iniettato solo durante la stampa) con padding sulle pagine, così Chrome non aggiunge data/URL ai margini. Se il browser li mostra comunque, disattivare "Intestazioni e piè di pagina" nella finestra di stampa.
 
+## Listino 3G Trade (prezzi di vendita e costo interno PPA)
+
+Il listino fotovoltaico è nel database (migrazione `supabase/migrations/20261221100000_listino_fv.sql`, **da applicare su Supabase**): tabelle `listini_fv` (versionata, un solo listino attivo; parametri batteria) e `listino_fv_righe` (da 20 a 100 kWp a passi di 5: prezzo di vendita, costo interno PPA, assicurazione annua; importi imponibili). Solo prezzi, nessuna componente. Per cambiare listino si inserisce una nuova versione e la si attiva (`attivo = true`, prima disattivando quella corrente): i preventivi già salvati conservano i prezzi usati in `dati.listinoSnapshot`. `GET /api/listino` lo legge lato server; se la tabella non c'è ancora risponde con la copia integrata in `lib/listino.js` (`fallback: true`, segnalato in pagina).
+
+I calcoli sono in `lib/listino.js` (funzioni pure, test con `npm test`):
+
+- **Taglie fuori listino**: interpolazione lineare tra le due taglie vicine; sotto 20 o sopra 100 kWp, retta ai minimi quadrati sulle 3 taglie più vicine, segnalata come "fuori listino".
+- **Vendita** (Dimensionamento e Acquisto): il costo impianto si compila da solo con prezzo di listino + batterie a 2.300 € per modulo da 6,4 kWh (moduli arrotondati per eccesso); resta modificabile e la pagina mostra lo scostamento dal listino, con "Ripristina listino".
+- **PPA**: il costo impianto è il **costo interno** di listino + batterie a 2.000 €/modulo, modificabile. L'**assicurazione** (2% del costo interno, modificabile) è una voce a parte, si paga per tutti gli anni della PPA e riduce margine, guadagno netto e ritorni di 3G Trade (`assicurazioneAnnua` in `calcolaPpa` e `configurazioneOttimale`, `lib/ppa.js`; senza il parametro i risultati sono identici a prima). Come il resto del modello PPA, gli importi sono in euro di oggi. Rientro e tariffa necessaria restano calcolati sui soli ricavi (come prima); il rientro "con assicurazione" è nella card "Lato 3G Trade".
+- **IRR**: la card "Lato 3G Trade" (sezione PPA) mostra l'IRR annuo (flussi annuali: anno 0 = anticipo − costo impianto; anni successivi = ricavi − assicurazione) e l'IRR complessivo, definito come (1 + IRR annuo)^anni − 1; accanto, il ritorno semplice margine ÷ capitale investito.
+
 ## Ipotesi di proiezione pluriennale
 
 Tutti i calcoli a più anni (dashboard e PDF) usano le ipotesi di `lib/proiezione.js` (`IPOTESI`), modificabili in un solo punto:

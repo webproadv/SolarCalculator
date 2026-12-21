@@ -16,6 +16,7 @@ import { CONSULENTI, CONSULENTE_PREDEFINITO, trovaConsulente } from "../lib/cons
 import { IPOTESI, serieBenefici, spesaSenzaImpianto, rientroProiettato, totaleReale, proiezioneNoleggio } from "../lib/proiezione";
 import { descrizioneIpotesi, businessPlanImmissione } from "../lib/proiezione";
 import { calcolaPpa, configurazioneOttimale, PPA_DEFAULTS } from "../lib/ppa";
+import { calcolaVendita, costoInternoPpa, analisiPpa3G, LISTINO_FALLBACK } from "../lib/listino";
 import {
   DEFAULTS,
   diurnoNotturno,
@@ -1819,6 +1820,26 @@ function Dashboard({
     String(initialCostoImpiantoProposto ?? quote.sizing.investimentoSuggerito ?? "")
   );
 
+  // Listino 3G Trade (prezzi di vendita, costo interno PPA, assicurazione): il costo
+  // impianto si compila da solo da potenza e accumulo, finché non lo si modifica a mano.
+  // Un progetto già salvato mantiene il costo che aveva.
+  const [listino, setListino] = useState(null);
+  const [costoManuale, setCostoManuale] = useState(
+    initialCostoImpiantoProposto != null && String(initialCostoImpiantoProposto) !== ""
+  );
+  useEffect(() => {
+    let annullato = false;
+    fetch("/api/listino")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!annullato) setListino(d?.listino || LISTINO_FALLBACK); })
+      .catch(() => { if (!annullato) setListino(LISTINO_FALLBACK); });
+    return () => { annullato = true; };
+  }, []);
+  function cambiaCostoImpianto(v) {
+    setCostoManuale(true);
+    setCostoImpiantoProposto(v);
+  }
+
   // Numero rate del noleggio operativo (84/72/60): sceglie il tasso da
   // applicare al costo impianto per calcolare la rata — vedi Sezione D.
   const [numeroRateNoleggio, setNumeroRateNoleggio] = useState(
@@ -1853,7 +1874,10 @@ function Dashboard({
     durata: String(PPA_DEFAULTS.durataAnni),
     anni: String(PPA_DEFAULTS.anniRientro),
     gse: String(PPA_DEFAULTS.tariffaGse),
+    assicurazione: "", // €/anno; vuoto = quella di listino
   });
+  // true se il costo PPA è stato modificato a mano (altrimenti segue il costo interno di listino)
+  const [ppaCostoManuale, setPpaCostoManuale] = useState(false);
   const [ppaPdfError, setPpaPdfError] = useState("");
 
   // "Stampa Analisi": prima si sceglie quali soluzioni inserire e il consulente.
@@ -2068,6 +2092,15 @@ function Dashboard({
       referente, cellulare, email,
       impiantoProposto, accumuloProposto, costoImpiantoProposto, numeroRateNoleggio, roofImages, posa,
       acquisto: opzioniAcquisto,
+      // Prezzi realmente usati (il listino è versionato): cambiare listino in futuro non altera questo preventivo.
+      listinoSnapshot: venditaListino && ppaListino ? {
+        versione: listino.versione,
+        fallback: Boolean(listino.fallback),
+        kwp,
+        moduliBatteria: venditaListino.moduliBatteria,
+        vendita: { listino: venditaListino.totale, applicato: venditaListino.applicato, scostamentoEur: venditaListino.scostamentoEur, fuoriListino: venditaListino.fuoriListino },
+        ppa: { costoInterno: ppaListino.totale, assicurazioneAnnua: assicurazioneAnnuaPpa, costoApplicato: ppaR.costo, irrAnnuo: ppa3G?.irrAnnuo ?? null, margineTotale: ppa3G?.margineTotale ?? null },
+      } : null,
     };
   }
 
@@ -2113,6 +2146,17 @@ function Dashboard({
   const batteriaKwh = Number(accumuloProposto) || 0;
   const costoImpianto = Number(costoImpiantoProposto) || 0;
   const hasBattery = batteriaKwh > 0;
+
+  // Prezzi da listino per la taglia e l'accumulo proposti (null finché il listino non è caricato).
+  const venditaListino = listino && kwp > 0 ? calcolaVendita(listino, { kwp, accumuloKwh: batteriaKwh, prezzoApplicato: costoImpianto > 0 ? costoImpianto : null }) : null;
+  const ppaListino = listino && kwp > 0 ? costoInternoPpa(listino, { kwp, accumuloKwh: batteriaKwh }) : null;
+  const assicurazioneAnnuaPpa = ppaIn.assicurazione !== "" ? Math.max(0, Number(String(ppaIn.assicurazione).replace(",", ".")) || 0) : (ppaListino?.assicurazioneAnnua ?? 0);
+  useEffect(() => {
+    if (!venditaListino || costoManuale) return;
+    const v = String(venditaListino.totale);
+    setCostoImpiantoProposto((p) => (p === v ? p : v));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [venditaListino?.totale, costoManuale]);
 
   // Produzione da PVGIS (mese per mese, scalata sui kWp proposti). I progetti
   // salvati prima dell'introduzione di PVGIS non hanno il dettaglio mensile:
@@ -2217,8 +2261,11 @@ function Dashboard({
     energiaF23Kwh: ppaExtraF23Kwh,
     spesaAnnuaNetta: econ.spesaAnnuaNetta,
     bollettaDopoPpaAnnua: bollettaMensile.totale, // bolletta residua con impianto di proprietà (stessa della sezione noleggio)
+    assicurazioneAnnua: assicurazioneAnnuaPpa,
   });
   const ppaPronto = ppaR.costo > 0;
+  // Margine, payback e IRR di 3G Trade con l'assicurazione come voce a parte.
+  const ppa3G = ppaPronto ? analisiPpa3G(ppaR, { assicurazioneAnnua: assicurazioneAnnuaPpa }) : null;
 
   // "📄 PPA": stampa/salva in PDF il documento "Proposta PPA" (stesso
   // meccanismo di handleStampa, ma con body[data-print="ppa"] che mostra il
@@ -2269,9 +2316,27 @@ function Dashboard({
       prezzoAttuale: econ.prezzoMedio,
       spesaAnnuaNetta: econ.spesaAnnuaNetta,
       tariffaGse: ppaIn.gse,
+      assicurazioneAnnua: assicurazioneAnnuaPpa,
     });
     setPpaIn((p) => ({ ...p, costo: costoVal, modo: 1, tariffa: o.tariffa.toFixed(3), anticipo: String(o.anticipo) }));
   }
+  // Costo PPA digitato a mano: se coincide col costo interno di listino torna "automatico".
+  function ppaCambiaCosto(v) {
+    setPpaCostoManuale(!(ppaListino && Number(v) === ppaListino.totale));
+    ppaAutoImposta(v);
+  }
+  function ppaRipristinaListino() {
+    if (!ppaListino) return;
+    setPpaCostoManuale(false);
+    ppaAutoImposta(String(ppaListino.totale));
+  }
+  // Finché non lo si modifica a mano, il costo PPA è il costo interno di listino (impianto + batterie a 2.000 €/modulo).
+  useEffect(() => {
+    if (!ppaListino || ppaCostoManuale) return;
+    if (String(ppaIn.costo) === String(ppaListino.totale)) return;
+    ppaAutoImposta(String(ppaListino.totale));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ppaListino?.totale, ppaCostoManuale]);
   const flusso = flussoCassaNoleggio({
     spesaAnnuaNetta: econ.spesaAnnuaNetta,
     risparmioBolletta: econ.risparmioBolletta,
@@ -2584,8 +2649,23 @@ function Dashboard({
             </div>
             <div className="field" style={{ marginBottom: 0 }}>
               <label>Costo impianto proposto (€)</label>
-              <input type="number" min="0" step="100" value={costoImpiantoProposto} onChange={(e) => setCostoImpiantoProposto(e.target.value)} />
-              <p className="hint">Stima di riferimento: € {quote.sizing.investimentoSuggerito.toLocaleString("it-IT")} — modificalo con il prezzo reale del preventivo.</p>
+              <input type="number" min="0" step="100" value={costoImpiantoProposto} onChange={(e) => cambiaCostoImpianto(e.target.value)} />
+              {venditaListino ? (
+                <p className="hint">
+                  Listino 3G Trade {listino.versione}{listino.fallback ? " (copia integrata: listino non letto dal database)" : ""}: € {venditaListino.totale.toLocaleString("it-IT")}
+                  {" "}(impianto € {venditaListino.impianto.toLocaleString("it-IT")}
+                  {venditaListino.moduliBatteria > 0 ? ` + ${venditaListino.moduliBatteria} moduli batteria € ${venditaListino.batterie.toLocaleString("it-IT")}` : ""})
+                  {venditaListino.fuoriListino ? " — potenza fuori listino (20–100 kWp): prezzo estrapolato, da verificare" : ""}.
+                  {costoManuale && venditaListino.scostamentoEur !== 0 ? (
+                    <>
+                      {" "}Prezzo modificato: {venditaListino.scostamentoEur > 0 ? "+" : "−"}€ {Math.abs(venditaListino.scostamentoEur).toLocaleString("it-IT")} ({venditaListino.scostamentoPct > 0 ? "+" : "−"}{Math.abs(venditaListino.scostamentoPct).toLocaleString("it-IT")}%) rispetto al listino.{" "}
+                      <button type="button" className="link-btn" onClick={() => setCostoManuale(false)}>Ripristina listino</button>
+                    </>
+                  ) : null}
+                </p>
+              ) : (
+                <p className="hint">Stima di riferimento: € {quote.sizing.investimentoSuggerito.toLocaleString("it-IT")} — modificalo con il prezzo reale del preventivo.</p>
+              )}
             </div>
           </div>
           <div className="suggested-box" style={{ marginTop: 16 }}>
@@ -2759,8 +2839,8 @@ function Dashboard({
       <AcquistoSection
         hidden={fase !== "acquisto"}
         costo={costoImpiantoProposto}
-        onCosto={setCostoImpiantoProposto}
-        costoStimato={quote.sizing.investimentoSuggerito}
+        onCosto={cambiaCostoImpianto}
+        costoStimato={venditaListino ? venditaListino.totale : quote.sizing.investimentoSuggerito}
         costoAccumuloStimato={batteriaKwh * DEFAULTS.costoKwhBatteria}
         kwp={kwp}
         batteriaKwh={batteriaKwh}
@@ -2952,7 +3032,18 @@ function Dashboard({
           mensile={ppaMensile}
           prezzoMedio={econ.prezzoMedio}
           costoListino={costoImpianto}
-          onAuto={ppaAutoImposta}
+          onAuto={ppaCambiaCosto}
+          listinoPpa={{
+            info: ppaListino,
+            versione: listino?.versione,
+            fallback: Boolean(listino?.fallback),
+            costoManuale: ppaCostoManuale,
+            assicurazioneAnnua: assicurazioneAnnuaPpa,
+            assicurazioneAuto: ppaIn.assicurazione === "",
+            analisi: ppa3G,
+          }}
+          onAssicurazione={(v) => setPpaIn((p) => ({ ...p, assicurazione: v }))}
+          onRipristinaListino={ppaRipristinaListino}
         />
       )}
 
