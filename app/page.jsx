@@ -2100,7 +2100,7 @@ function Dashboard({
         kwp,
         moduliBatteria: venditaListino.moduliBatteria,
         vendita: { listino: venditaListino.totale, applicato: venditaListino.applicato, scostamentoEur: venditaListino.scostamentoEur, fuoriListino: venditaListino.fuoriListino },
-        ppa: { costoInterno: ppaListino.totale, assicurazioneAnnua: assicurazioneAnnuaPpa, costoApplicato: ppaR.costo, roiTotalePct: ppaR.roiTotalePct ?? null, margineTotale: ppa3G?.margineTotale ?? null },
+        ppa: { costoInterno: ppaListino.totale, assicurazioneAnnua: assicurazioneAnnuaPpa, costoApplicato: ppaR.costo, roiTotalePct: ppaR.roiTotalePct ?? null, irrAnnuo: ppa3G?.irrAnnuo ?? null, margineTotale: ppa3G?.margineTotale ?? null },
       } : null,
     };
   }
@@ -3105,6 +3105,7 @@ function Dashboard({
         mensile={ppaMensile}
         consulente={consulente}
         listinoPpa={ppaListino}
+        analisi3G={ppa3G}
       />
     </div>
   );

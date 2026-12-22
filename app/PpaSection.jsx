@@ -259,7 +259,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
 
       {pronto && an3 && (
         <div className="card" style={{ marginTop: 14 }}>
-          <h3>Lato 3G Trade — assicurazione, margine e ritorno</h3>
+          <h3>Lato 3G Trade — assicurazione, margine, ritorno e IRR</h3>
           <div className="card-note">Costo impianto e assicurazione sono voci separate; l&apos;assicurazione è già nel guadagno netto e nei ritorni qui sopra. Importi in euro di oggi, IVA esclusa.</div>
           <div className="field" style={{ maxWidth: 320 }}>
             <label htmlFor="ppa-ass">Assicurazione annua (€)</label>
@@ -275,6 +275,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
               <tr><td>Rientro con assicurazione</td><td className="num">{an3.paybackAnni != null ? `${grp(an3.paybackAnni, 1)} anni` : "oltre la durata"}</td></tr>
               <tr><td>Ritorno semplice totale<small>(ricavi + anticipo − assicurazione) ÷ costo impianto − 1</small></td><td className="num">{r.roiTotalePct != null ? `${grp(r.roiTotalePct, 1)} %` : "—"}</td></tr>
               <tr><td>Ritorno semplice annuo<small>ritorno totale ÷ {durTxt} anni</small></td><td className="num">{r.roiAnnuoPct != null ? `${grp(r.roiAnnuoPct, 1)} %` : "—"}</td></tr>
+              <tr><td>IRR annuo<small>tasso di rendimento interno sui flussi annuali (euro di oggi)</small></td><td className="num">{an3.irrAnnuo != null ? `${grp(an3.irrAnnuo * 100, 1)} %` : "—"}</td></tr>
             </tbody>
           </table>
         </div>
