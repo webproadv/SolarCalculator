@@ -35,15 +35,15 @@ test("moduli batteria: arrotondati per eccesso", () => {
   assert.equal(moduliDaKwh(12.8), 2);
 });
 
-test("vendita: 2 moduli = 4.600 a listino, prezzo applicato modificabile", () => {
+test("vendita: 2 moduli = 5.200 a listino, prezzo applicato modificabile", () => {
   const v = calcolaVendita(L, { kwp: 60, accumuloKwh: 12.8 });
   assert.equal(v.moduliBatteria, 2);
-  assert.equal(v.batterie, 4600);
-  assert.equal(v.totale, 57100);
+  assert.equal(v.batterie, 5200);
+  assert.equal(v.totale, 57700);
   assert.equal(v.scostamentoEur, 0);
   const m = calcolaVendita(L, { kwp: 60, accumuloKwh: 12.8, prezzoApplicato: 54000 });
-  assert.equal(m.scostamentoEur, -3100);
-  near(m.scostamentoPct, -5.43);
+  assert.equal(m.scostamentoEur, -3700);
+  near(m.scostamentoPct, -6.41);
 });
 
 test("costo interno PPA: batterie a 2.000 €/modulo, assicurazione a parte", () => {
