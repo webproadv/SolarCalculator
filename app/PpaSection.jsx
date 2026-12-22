@@ -259,7 +259,7 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
 
       {pronto && an3 && (
         <div className="card" style={{ marginTop: 14 }}>
-          <h3>Lato 3G Trade — assicurazione, margine e IRR</h3>
+          <h3>Lato 3G Trade — assicurazione, margine, ritorno e IRR</h3>
           <div className="card-note">Costo impianto e assicurazione sono voci separate; l&apos;assicurazione è già nel guadagno netto e nei ritorni qui sopra. Importi in euro di oggi, IVA esclusa.</div>
           <div className="field" style={{ maxWidth: 320 }}>
             <label htmlFor="ppa-ass">Assicurazione annua (€)</label>
@@ -273,9 +273,9 @@ export default function PpaSection({ inp, setInp, r, produzioneKwh, f1BollettaKw
               <tr><td>Costi totali 3G Trade</td><td className="num">{eur(an3.costiTotali)}</td></tr>
               <tr className="sum"><td>Margine 3G Trade con assicurazione{an3.investimento > 0 ? <small>{grp((an3.margineTotale / an3.investimento) * 100, 1)} % del costo impianto · {eur(an3.margineAnnuoMedio)} l&apos;anno</small> : null}</td><td className="num">{eur(an3.margineTotale)}</td></tr>
               <tr><td>Rientro con assicurazione</td><td className="num">{an3.paybackAnni != null ? `${grp(an3.paybackAnni, 1)} anni` : "oltre la durata"}</td></tr>
-              <tr><td>IRR annuo<small>tasso di rendimento interno sui flussi annuali</small></td><td className="num">{an3.irrAnnuo != null ? `${grp(an3.irrAnnuo * 100, 1)} %` : "—"}</td></tr>
-              <tr><td>IRR complessivo<small>(1 + IRR annuo)<sup>{an3.durataAnni}</sup> − 1, rendimento composto sull&apos;intera durata</small></td><td className="num">{an3.irrComplessivo != null ? `${grp(an3.irrComplessivo * 100, 0)} %` : "—"}</td></tr>
-              <tr><td>Ritorno semplice complessivo<small>margine ÷ capitale investito (costo − anticipo)</small></td><td className="num">{an3.roiComplessivo != null ? `${grp(an3.roiComplessivo * 100, 0)} %` : "—"}</td></tr>
+              <tr><td>Ritorno semplice totale<small>(ricavi + anticipo − assicurazione) ÷ costo impianto − 1</small></td><td className="num">{r.roiTotalePct != null ? `${grp(r.roiTotalePct, 1)} %` : "—"}</td></tr>
+              <tr><td>Ritorno semplice annuo<small>ritorno totale ÷ {durTxt} anni</small></td><td className="num">{r.roiAnnuoPct != null ? `${grp(r.roiAnnuoPct, 1)} %` : "—"}</td></tr>
+              <tr><td>IRR annuo<small>tasso di rendimento interno sui flussi annuali (euro di oggi)</small></td><td className="num">{an3.irrAnnuo != null ? `${grp(an3.irrAnnuo * 100, 1)} %` : "—"}</td></tr>
             </tbody>
           </table>
         </div>

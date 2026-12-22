@@ -26,7 +26,6 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
   const kwpTxt = grp(Number(kwp) || 0, Number.isInteger(Number(kwp)) ? 0 : 1);
   // Costo interno da listino 3G Trade (impianto + batterie) e dati lato 3G Trade
   const costoListino = listinoPpa && r.costo > 0 && Math.abs(listinoPpa.totale - r.costo) < 0.5 ? listinoPpa : null;
-  const pctTxt = (v, d = 1) => (v != null && Number.isFinite(v) ? `${grp(v * 100, d)} %` : "—");
   const assicurazione = r.assicurazioneAnnua > 0;
 
   return (
@@ -125,14 +124,14 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
                   <span className="s">{r.guadagnoNettoPct != null ? `${grp(r.guadagnoNettoPct, 1)} % del costo impianto` : ""} · a fine accordo</span>
                 </div>
                 <div className="ppa-pdf-tile hl">
-                  <span className="t">IRR annuo</span>
-                  <span className="v">{pctTxt(analisi3G?.irrAnnuo)}</span>
-                  <span className="s">rendimento interno all&apos;anno</span>
+                  <span className="t">Ritorno annuo</span>
+                  <span className="v">{r.roiAnnuoPct != null ? `${grp(r.roiAnnuoPct, 1)} %` : "—"}</span>
+                  <span className="s">all&apos;anno{assicurazione ? ", dopo assicurazione" : ""}</span>
                 </div>
                 <div className="ppa-pdf-tile hl">
-                  <span className="t">IRR complessivo</span>
-                  <span className="v">{pctTxt(analisi3G?.irrComplessivo, 0)}</span>
-                  <span className="s">su {durTxt} anni</span>
+                  <span className="t">IRR annuo</span>
+                  <span className="v">{analisi3G?.irrAnnuo != null ? `${grp(analisi3G.irrAnnuo * 100, 1)} %` : "—"}</span>
+                  <span className="s">rendimento interno all&apos;anno</span>
                 </div>
               </div>
               <div className="ppa-pdf-tl">
@@ -238,9 +237,8 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
                     <tr><td>Costo effettivo impianto</td><td className="num">{eur(r.costo)}</td></tr>
                     <tr><td>Anticipo del cliente</td><td className="num">{eur(r.anticipo)}</td></tr>
                     <tr><td>Da recuperare</td><td className="num">{eur(r.daRecuperare)}</td></tr>
+                    {r.roiTotalePct != null && <tr><td>Ritorno totale / annuo</td><td className="num">{grp(r.roiTotalePct, 1)} % / {grp(r.roiAnnuoPct, 1)} %</td></tr>}
                     {assicurazione && <tr><td>Assicurazione (voce a parte, {durTxt} anni)</td><td className="num">{eur(r.assicurazioneAnnua)}/anno · {eur(r.assicurazioneTotale)}</td></tr>}
-                    {analisi3G && <tr><td>IRR annuo / complessivo</td><td className="num">{pctTxt(analisi3G.irrAnnuo)} / {pctTxt(analisi3G.irrComplessivo, 0)}</td></tr>}
-                    {r.roiTotalePct != null && <tr><td>Ritorno semplice totale / annuo</td><td className="num">{grp(r.roiTotalePct, 1)} % / {grp(r.roiAnnuoPct, 1)} %</td></tr>}
                     <tr><td>Durata accordo</td><td className="num">{durTxt} anni</td></tr>
                     <tr><td>Tariffa fissa di vendita</td><td className="num">{eur(r.tariffa, 3)}/kWh</td></tr>
                     <tr><td>Tariffa minima per rientrare in {durTxt} anni</td><td className="num">{eur(r.tariffaMinima, 3)}/kWh</td></tr>
@@ -269,7 +267,7 @@ export default function PpaPrintReport({ company, quote, r, prezzoMedio, kwp, pr
         )}
 
         <p className="pr-note ppa-p2-notes">
-          Energia F1 venduta = somma dei 12 mesi del minore tra produzione dell&apos;impianto e consumo F1 in bolletta; immissione GSE = produzione − F1 venduta. Opportunità F2/F3: energia diurna oltre F1 × (tariffa di vendita − tariffa GSE), esclusa da rientro, ricavi, ritorno e guadagno netto. Tempo di rientro = anni necessari perché i ricavi cumulati coprano (costo effettivo − anticipo); i ricavi sono calcolati anno per anno con pannelli −0,5% l'anno, GSE +1% l'anno per 20 anni, tariffa PPA fissa, e riportati in euro di oggi (svalutazione 1,5% l'anno); la spesa del cliente senza impianto cresce del 4% l'anno. Costo impianto = costo interno da listino 3G Trade (impianto + batterie a 2.000 € per modulo); l&apos;assicurazione (2% del costo interno l&apos;anno) è una voce a parte, sottratta per tutti gli anni dell&apos;accordo e già compresa in guadagno netto e ritorni. Ritorno semplice totale = (((ricavo totale + anticipo − assicurazione) ÷ costo effettivo impianto) − 1) × 100; ritorno annuo = ritorno totale ÷ anni dell&apos;accordo. IRR annuo = tasso di rendimento interno sui flussi annuali; IRR complessivo = (1 + IRR annuo)^anni − 1. Valori IVA esclusa, indicativi e non vincolanti.
+          Energia F1 venduta = somma dei 12 mesi del minore tra produzione dell&apos;impianto e consumo F1 in bolletta; immissione GSE = produzione − F1 venduta. Opportunità F2/F3: energia diurna oltre F1 × (tariffa di vendita − tariffa GSE), esclusa da rientro, ricavi, ritorno e guadagno netto. Tempo di rientro = anni necessari perché i ricavi cumulati coprano (costo effettivo − anticipo); i ricavi sono calcolati anno per anno con pannelli −0,5% l'anno, GSE +1% l'anno per 20 anni, tariffa PPA fissa, e riportati in euro di oggi (svalutazione 1,5% l'anno); la spesa del cliente senza impianto cresce del 4% l'anno. Costo impianto = costo interno da listino 3G Trade (impianto + batterie a 2.000 € per modulo); l&apos;assicurazione (2% del costo interno l&apos;anno) è una voce a parte, sottratta per tutti gli anni dell&apos;accordo e già compresa in guadagno netto e ritorni. Ritorno totale = (((ricavo totale + anticipo − assicurazione) ÷ costo effettivo impianto) − 1) × 100; ritorno annuo = ritorno totale ÷ anni dell&apos;accordo. IRR annuo = tasso di rendimento interno sui flussi annuali (anno 0: anticipo − costo impianto; anni successivi: ricavi − assicurazione, in euro di oggi). Valori IVA esclusa, indicativi e non vincolanti.
         </p>
 
         <div className="ppa-pageno"><span className="ppa-consulente">{consulente.nome} — {consulente.ruolo} · {consulente.telefono} · {consulente.email}</span><span>Calcoli indicativi, non vincolanti · Pagina 2 di 2</span></div>
