@@ -2100,7 +2100,7 @@ function Dashboard({
         kwp,
         moduliBatteria: venditaListino.moduliBatteria,
         vendita: { listino: venditaListino.totale, applicato: venditaListino.applicato, scostamentoEur: venditaListino.scostamentoEur, fuoriListino: venditaListino.fuoriListino },
-        ppa: { costoInterno: ppaListino.totale, assicurazioneAnnua: assicurazioneAnnuaPpa, costoApplicato: ppaR.costo, irrAnnuo: ppa3G?.irrAnnuo ?? null, margineTotale: ppa3G?.margineTotale ?? null },
+        ppa: { costoInterno: ppaListino.totale, assicurazioneAnnua: assicurazioneAnnuaPpa, costoApplicato: ppaR.costo, roiTotalePct: ppaR.roiTotalePct ?? null, margineTotale: ppa3G?.margineTotale ?? null },
       } : null,
     };
   }
@@ -2268,7 +2268,7 @@ function Dashboard({
     assicurazioneAnnua: assicurazioneAnnuaPpa,
   });
   const ppaPronto = ppaR.costo > 0;
-  // Margine, payback e IRR di 3G Trade con l'assicurazione come voce a parte.
+  // Margine e payback di 3G Trade con l'assicurazione come voce a parte.
   const ppa3G = ppaPronto ? analisiPpa3G(ppaR, { assicurazioneAnnua: assicurazioneAnnuaPpa }) : null;
 
   // "📄 PPA": stampa/salva in PDF il documento "Proposta PPA" (stesso
@@ -3105,7 +3105,6 @@ function Dashboard({
         mensile={ppaMensile}
         consulente={consulente}
         listinoPpa={ppaListino}
-        analisi3G={ppa3G}
       />
     </div>
   );
