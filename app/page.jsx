@@ -33,6 +33,10 @@ import {
   ACQUISTO_DEFAULTS,
   analisiAcquisto,
   maggiorazione3Sun,
+  produzioneManualeValida,
+  produzioneMensileDaAnnua,
+  PRODUZIONE_MANUALE_MIN,
+  PRODUZIONE_MANUALE_MAX,
 } from "../lib/calc";
 import { pdfDownloadFilename, pdfPpaFilename } from "../lib/naming";
 
@@ -492,6 +496,9 @@ export default function Page() {
   const [inclinazionePannelli, setInclinazionePannelli] = useState("10");
   const [orientamentoPannelli, setOrientamentoPannelli] = useState("0");
   const [perditeSistema, setPerditeSistema] = useState("14"); // % perdite di sistema usate da PVGIS
+  // Produzione annua scritta a mano (kWh/kWp·anno), per quando PVGIS non risponde: se compilata,
+  // PVGIS non viene interrogato e i mesi si ricavano da un profilo mensile tipico.
+  const [produzioneManuale, setProduzioneManuale] = useState("");
   // Anteprima della produzione specifica (kWh/kWp annui) calcolata da PVGIS per
   // la geometria indicata: l'utente può cambiare inclinazione/orientamento e
   // ricalcolare l'anteprima finché non è soddisfatto, poi conferma. Solo dopo la
@@ -596,6 +603,7 @@ export default function Page() {
       if (Number.isFinite(ipSalvate?.orientamentoGradi)) setOrientamentoPannelli(String(ipSalvate.orientamentoGradi));
       // progetti salvati prima del campo "Perdite di sistema": valeva sempre 12%
       setPerditeSistema(String(Number.isFinite(ipSalvate?.pvgisIpotesi?.perditePct) ? ipSalvate.pvgisIpotesi.perditePct : 12));
+      setProduzioneManuale(ipSalvate?.pvgisIpotesi?.manuale ? String(ipSalvate.pvgisIpotesi.produzioneManualeKwhPerKwp ?? "") : "");
       setPvgisAnteprima(null);
       setSatView(null);
       setSatMapKey((k) => k + 1);
@@ -790,9 +798,11 @@ export default function Page() {
   // Punto su cui PVGIS calcola (vista satellitare confermata, altrimenti coordinate
   // dell'azienda). Arrotondato a 3 decimali (~100 m): la griglia PVGIS è più larga.
   const pvgisSito = satView ? { lat: satView.lat, lng: satView.lng } : coordValide ? { lat: Number(company.lat), lng: Number(company.lng) } : null;
+  const usaManuale = produzioneManualeValida(produzioneManuale);
+  const manualeNonValida = String(produzioneManuale).trim() !== "" && !usaManuale;
   const pvgisChiaveCorrente =
     pvgisSito && inclinazioneValida && orientamentoValido && perditeValide
-      ? `${pvgisSito.lat.toFixed(3)}|${pvgisSito.lng.toFixed(3)}|${Number(inclinazionePannelli)}|${Number(orientamentoPannelli)}|${Number(perditeSistema)}`
+      ? `${pvgisSito.lat.toFixed(3)}|${pvgisSito.lng.toFixed(3)}|${Number(inclinazionePannelli)}|${Number(orientamentoPannelli)}|${Number(perditeSistema)}|${usaManuale ? `man${Number(produzioneManuale)}` : "pvgis"}`
       : null;
   // L'anteprima è "confermabile" solo se calcolata proprio con i valori attuali.
   const anteprimaAggiornata = !!pvgisAnteprima && pvgisAnteprima.chiave === pvgisChiaveCorrente;
@@ -803,6 +813,23 @@ export default function Page() {
     if (!pvgisSito || !pvgisChiaveCorrente) return;
     setPvgisAnteprimaLoading(true);
     setPvgisAnteprimaError("");
+    if (usaManuale) {
+      const m = produzioneMensileDaAnnua(produzioneManuale);
+      setPvgisAnteprima({
+        chiave: pvgisChiaveCorrente,
+        annuo: m.produzioneAnnuaKwhPerKwp,
+        mensile: m.produzioneMensileKwhPerKwp,
+        ipotesi: {
+          manuale: true,
+          orientamento: `${Number(orientamentoPannelli)}° rispetto al Sud`,
+          inclinazioneGradi: Number(inclinazionePannelli),
+          perditePct: Number(perditeSistema),
+          periodo: "valore inserito a mano",
+        },
+      });
+      setPvgisAnteprimaLoading(false);
+      return;
+    }
     try {
       const r = await fetch("/api/pvgis", {
         method: "POST",
@@ -1040,6 +1067,7 @@ export default function Page() {
           inclinazioneGradi: Number(inclinazionePannelli),
           orientamentoGradi: Number(orientamentoPannelli),
           perditeSistemaPct: Number(perditeSistema),
+          produzioneManualeKwhPerKwp: usaManuale ? Number(produzioneManuale) : undefined,
           pvgisLat: satView ? satView.lat : undefined,
           pvgisLng: satView ? satView.lng : undefined,
           giorniLavorativi: giorniEffettivi,
@@ -1366,7 +1394,7 @@ export default function Page() {
 
                 <div className="sito-campi">
                   <h4 style={{ margin: "0 0 4px" }}>Pannelli e produzione</h4>
-                  <p className="hint sito-nota">La produzione viene calcolata con PVGIS sulla posizione inquadrata e con questi valori.</p>
+                  <p className="hint sito-nota">La produzione viene calcolata con PVGIS sulla posizione inquadrata e con questi valori (o usa la produzione manuale qui sotto).</p>
                   <div className="sito-tre">
                     <div className="field">
                       <label>Inclinazione (°)</label>
@@ -1408,6 +1436,24 @@ export default function Page() {
                   <p className="hint sito-legenda">
                     <b>Inclinazione</b>: 0° orizzontale, 90° verticale (predefinito 10°). <b>Orientamento</b>: 0 = Sud, +90 = Ovest, −90 = Est, ±180 = Nord; puoi anche cliccare o trascinare sulla bussola (nord in alto) verso la direzione della falda. <b>Perdite di sistema</b> (cavi, inverter, sporcizia, ombre): predefinito 14%, lo standard PVGIS.
                   </p>
+                    <div className="field" style={{ maxWidth: 420 }}>
+                      <label>Produzione annua manuale (kWh/kWp·anno) — facoltativa</label>
+                      <input
+                        type="number"
+                        min={PRODUZIONE_MANUALE_MIN}
+                        max={PRODUZIONE_MANUALE_MAX}
+                        step="1"
+                        placeholder="es. 1250 — lascia vuoto per usare PVGIS"
+                        value={produzioneManuale}
+                        onChange={(e) => setProduzioneManuale(e.target.value)}
+                      />
+                      <p className="hint" style={{ margin: "4px 0 0" }}>
+                        Da usare se PVGIS non è raggiungibile: con un valore inserito PVGIS non viene interrogato e la produzione mese per mese si ricava dal tuo dato con un profilo mensile tipico italiano (indicativo).
+                      </p>
+                    </div>
+                    {manualeNonValida && (
+                      <div className="error-box">La produzione manuale deve essere tra {PRODUZIONE_MANUALE_MIN} e {PRODUZIONE_MANUALE_MAX} kWh/kWp·anno.</div>
+                    )}
                     {(!inclinazioneValida || !orientamentoValido || !perditeValide) && (
                       <div className="error-box">Inclinazione tra 0° e 90°, orientamento tra −180° e +180°, perdite di sistema tra 0% e 50%.</div>
                     )}
@@ -1419,11 +1465,16 @@ export default function Page() {
                         onClick={calcolaAnteprimaPvgis}
                         disabled={!pvgisChiaveCorrente || pvgisAnteprimaLoading}
                       >
-                        {pvgisAnteprimaLoading ? "Calcolo PVGIS in corso…" : "☀️ Calcola anteprima produzione"}
+                        {pvgisAnteprimaLoading ? "Calcolo PVGIS in corso…" : usaManuale ? "☀️ Usa la produzione manuale" : "☀️ Calcola anteprima produzione"}
                       </button>
                     </div>
 
-                    {pvgisAnteprimaError && <div className="error-box">{pvgisAnteprimaError}</div>}
+                    {pvgisAnteprimaError && (
+                      <div className="error-box">
+                        {pvgisAnteprimaError}
+                        {!usaManuale && " Se PVGIS non è disponibile, scrivi qui sopra la produzione annua (kWh/kWp·anno) e usa quel valore."}
+                      </div>
+                    )}
 
                     {pvgisAnteprima && (
                       <div
@@ -1436,7 +1487,7 @@ export default function Page() {
                         }}
                       >
                         <div style={{ fontSize: 13, color: "var(--muted, #667)" }}>
-                          Produzione media annua per kWp installato (PVGIS, {pvgisAnteprima.ipotesi?.periodo || "2014-2024"})
+                          Produzione media annua per kWp installato ({pvgisAnteprima.ipotesi?.manuale ? "valore inserito a mano" : `PVGIS, ${pvgisAnteprima.ipotesi?.periodo || "2014-2024"}`})
                         </div>
                         <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2 }}>
                           {Math.round(pvgisAnteprima.annuo).toLocaleString("it-IT")} <span style={{ fontSize: 15, fontWeight: 500 }}>kWh/kWp·anno</span>
@@ -2534,7 +2585,7 @@ function Dashboard({
               <StatMini v={`${quote.input.produzioneAnnuaFvKwh.toLocaleString("it-IT")} kWh/kWp`} l={pvgisMensile ? "Produzione specifica annua (PVGIS)" : "Produzione specifica annua (inserita)"} />
               {pvgisMensile && (
                 <p className="hint" style={{ margin: 0 }}>
-                  Ipotesi PVGIS: esposizione {quote.input.pvgisIpotesi?.orientamento || "Sud"}, inclinazione {quote.input.pvgisIpotesi?.inclinazioneGradi ?? 25}°, {String(quote.input.pvgisIpotesi?.tecnologia || "monocristallino 2025, su tetto").toLowerCase()} (Free standing), perdite di sistema {quote.input.pvgisIpotesi?.perditePct ?? 12}%, media {quote.input.pvgisIpotesi?.periodo || "2014-2024"}.
+                  {quote.input.pvgisIpotesi?.manuale ? "Produzione annua inserita a mano; ripartizione mensile con profilo tipico. Ipotesi: esposizione" : "Ipotesi PVGIS: esposizione"} {quote.input.pvgisIpotesi?.orientamento || "Sud"}, inclinazione {quote.input.pvgisIpotesi?.inclinazioneGradi ?? 25}°, {String(quote.input.pvgisIpotesi?.tecnologia || "monocristallino 2025, su tetto").toLowerCase()} (Free standing), perdite di sistema {quote.input.pvgisIpotesi?.perditePct ?? 12}%{quote.input.pvgisIpotesi?.manuale ? ` (produzione annua ${quote.input.produzioneAnnuaFvKwh} kWh/kWp)` : `, media ${quote.input.pvgisIpotesi?.periodo || "2014-2024"}`}.
                 </p>
               )}
               <StatMini v={`${kwp} kWp`} l="Impianto proposto" />
@@ -3063,7 +3114,7 @@ function Dashboard({
       )}
 
       <div className="footnote" hidden={fase !== "riepilogo"}>
-        <strong>Nota metodologica:</strong> la produzione dell&apos;impianto è calcolata con PVGIS (Commissione Europea, JRC) sulla posizione del tetto confermata, con esposizione {String(quote.input.pvgisIpotesi?.orientamento || "Sud (0°)")}, inclinazione {quote.input.pvgisIpotesi?.inclinazioneGradi ?? 25}°, pannelli monocristallini 2025 su tetto (Free standing) e perdite di sistema del {quote.input.pvgisIpotesi?.perditePct ?? 12}%, come media degli anni 2014-2024, mese per mese e riscalata sulla taglia di impianto proposta. Il fabbisogno diurno/notturno è calcolato dalla ripartizione F1/F2/F3 e dai giorni lavorativi dichiarati. La percentuale di autoconsumo è calcolata con una simulazione mese per mese (autoconsumo mensile = consumo diurno coperto dalla produzione + quota di surplus spostata di notte dall'accumulo, limitata al consumo notturno del mese; immissione = produzione − autoconsumo; somma sui 12 mesi), non una stima forfettaria. Tutti i valori economici sono IVA esclusa. La tariffa CER
+        <strong>Nota metodologica:</strong> {quote.input.pvgisIpotesi?.manuale ? `la produzione annua dell'impianto (${quote.input.produzioneAnnuaFvKwh} kWh/kWp) è un valore inserito manualmente e la produzione mensile è ricavata con un profilo mensile tipico, non con PVGIS; ipotesi di riferimento:` : "la produzione dell'impianto è calcolata con PVGIS (Commissione Europea, JRC) sulla posizione del tetto confermata, con"} esposizione {String(quote.input.pvgisIpotesi?.orientamento || "Sud (0°)")}, inclinazione {quote.input.pvgisIpotesi?.inclinazioneGradi ?? 25}°, pannelli monocristallini 2025 su tetto (Free standing) e perdite di sistema del {quote.input.pvgisIpotesi?.perditePct ?? 12}%{quote.input.pvgisIpotesi?.manuale ? ", riscalata" : ", come media degli anni 2014-2024, mese per mese e riscalata"} sulla taglia di impianto proposta. Il fabbisogno diurno/notturno è calcolato dalla ripartizione F1/F2/F3 e dai giorni lavorativi dichiarati. La percentuale di autoconsumo è calcolata con una simulazione mese per mese (autoconsumo mensile = consumo diurno coperto dalla produzione + quota di surplus spostata di notte dall'accumulo, limitata al consumo notturno del mese; immissione = produzione − autoconsumo; somma sui 12 mesi), non una stima forfettaria. Tutti i valori economici sono IVA esclusa. La tariffa CER
         ({quote.input.tariffaCER} €/kWh) è applicata per semplicità all&apos;intera energia immessa — nella realtà
         si applica solo alla quota effettivamente condivisa entro la comunità energetica. Questo è un MVP dimostrativo: i risultati sono indicativi, non un
         preventivo tecnico vincolante.
@@ -3715,9 +3766,10 @@ function PrintReport({
 
         <h3 className="pr-h3">Nota metodologica</h3>
         <p className="pr-note" style={{ fontSize: 10.5 }}>
-          La produzione dell&apos;impianto è calcolata con PVGIS (Commissione Europea, JRC) sulla posizione del tetto
-          confermata: esposizione {String(quote.input.pvgisIpotesi?.orientamento || "Sud (0°)")}, inclinazione {quote.input.pvgisIpotesi?.inclinazioneGradi ?? 25}°, pannelli monocristallini 2025 su tetto (Free standing), perdite di
-          sistema del {quote.input.pvgisIpotesi?.perditePct ?? 12}%, media degli anni 2014-2024, mese per mese e riscalata sulla taglia di impianto proposta. Il fabbisogno diurno/notturno è calcolato dalla
+          {quote.input.pvgisIpotesi?.manuale
+            ? `La produzione annua dell'impianto (${quote.input.produzioneAnnuaFvKwh} kWh/kWp) è un valore inserito manualmente e la produzione mensile è ricavata con un profilo mensile tipico (non con PVGIS): `
+            : "La produzione dell'impianto è calcolata con PVGIS (Commissione Europea, JRC) sulla posizione del tetto confermata: "}esposizione {String(quote.input.pvgisIpotesi?.orientamento || "Sud (0°)")}, inclinazione {quote.input.pvgisIpotesi?.inclinazioneGradi ?? 25}°, pannelli monocristallini 2025 su tetto (Free standing), perdite di
+          sistema del {quote.input.pvgisIpotesi?.perditePct ?? 12}%{quote.input.pvgisIpotesi?.manuale ? ", riscalata" : ", media degli anni 2014-2024, mese per mese e riscalata"} sulla taglia di impianto proposta. Il fabbisogno diurno/notturno è calcolato dalla
           ripartizione F1/F2/F3 e dai giorni lavorativi dichiarati. La percentuale di autoconsumo è calcolata con
           una simulazione mese per mese (autoconsumo mensile = consumo diurno coperto dalla produzione + quota di surplus
           spostata di notte dall&apos;accumulo, limitata al consumo notturno del mese; immissione = produzione − autoconsumo; somma sui 12 mesi), non una stima forfettaria. Tutti i valori economici sono IVA esclusa.

@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
-import { fetchRoof, fetchPvgisProduzione, normalizzaGeometria } from "../../../lib/sources";
+import { fetchRoof, fetchPvgisProduzione, normalizzaGeometria, orientamentoLabel } from "../../../lib/sources";
 import {
   DEFAULTS,
   diurnoNotturno,
   sizeSystemFromProduzione,
   sizeBatteryFromNotturno,
   investmentEstimate,
+  produzioneManualeValida,
+  produzioneMensileDaAnnua,
 } from "../../../lib/calc";
 
 // Orchestratore principale: dato un sito (lat/lng), i consumi dichiarati (con
@@ -62,9 +64,26 @@ export async function POST(req) {
       typeof body.pvgisLat === "number" && typeof body.pvgisLng === "number"
         ? { lat: body.pvgisLat, lng: body.pvgisLng }
         : { lat, lng };
+    // Produzione annua scritta a mano (PVGIS non raggiungibile): niente chiamata a PVGIS,
+    // i mesi si ricavano dal profilo mensile tipico.
+    const manuale = produzioneManualeValida(body.produzioneManualeKwhPerKwp);
     const [roof, pvgis] = await Promise.all([
       fetchRoof(lat, lng),
-      fetchPvgisProduzione(sitoPvgis.lat, sitoPvgis.lng, geometria),
+      manuale
+        ? Promise.resolve({
+            ...produzioneMensileDaAnnua(body.produzioneManualeKwhPerKwp),
+            ipotesi: {
+              manuale: true,
+              produzioneManualeKwhPerKwp: Math.round(Number(body.produzioneManualeKwhPerKwp)),
+              orientamento: orientamentoLabel(geometria.orientamento),
+              orientamentoGradi: geometria.orientamento,
+              inclinazioneGradi: geometria.inclinazione,
+              perditePct: geometria.perditePct,
+              periodo: "valore inserito a mano",
+              fonte: "Produzione annua inserita manualmente; ripartizione mensile con profilo tipico",
+            },
+          })
+        : fetchPvgisProduzione(sitoPvgis.lat, sitoPvgis.lng, geometria),
     ]);
     const produzioneAnnuaFvKwh = pvgis.produzioneAnnuaKwhPerKwp;
     const areaTotale = roof.segments.reduce((s, seg) => s + seg.areaMeters2, 0);

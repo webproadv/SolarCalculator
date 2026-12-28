@@ -255,3 +255,7 @@ Dove si applicano: "Vantaggi economici" (rientro e card "Benefici nel tempo"), A
 Terza voce nella finestra di "Stampa Analisi": tabella anno per anno da 1 a 20 (durata di GSE e CER) con autoconsumo (kWh costanti nel tempo, €/kWh, risparmio), energia ceduta al GSE (kWh, tariffa, ricavo), energia condivisa in CER (70% dell'energia ceduta × 0,07 €/kWh fisso, 20 anni), costi di gestione (1% l'anno del valore dell'impianto, costanti), flusso di cassa e cumulato in euro di oggi. L'autoconsumo è sempre calcolato con la quota del progetto (la parte restante è ceduta al GSE). Calcolo in `businessPlanImmissione()` (`lib/proiezione.js`), pagina in `SezioneBusinessPlan` (`app/StampaSezioni.jsx`).
 
 Ogni pagina dei PDF riporta "Calcoli indicativi, non vincolanti" nel piè di pagina; in dashboard la dicitura sta sotto il titolo di ogni fase.
+
+## Produzione inserita a mano (se PVGIS non è disponibile)
+
+Nello step "Sito e produzione" il campo facoltativo "Produzione annua manuale (kWh/kWp·anno)" (300–2.500) evita la chiamata a PVGIS: la produzione mensile si ricava dal valore annuo con un profilo mensile tipico italiano (`PROFILO_MENSILE_PRODUZIONE_PCT` in `lib/calc.js`, somma 100%). Il dato manuale è indicato in dashboard e PDF; un progetto salvato lo conserva. Campo vuoto = PVGIS come prima.
