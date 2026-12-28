@@ -28,6 +28,7 @@ import {
   monthlyProductionFromShares,
   monthlyProductionFromPvgis,
   noleggioOperativo,
+  NOLEGGIO_OPERATIVO_VR_PCT,
   flussoCassaNoleggio,
   ACQUISTO_DEFAULTS,
   analisiAcquisto,
@@ -35,7 +36,7 @@ import {
 } from "../lib/calc";
 import { pdfDownloadFilename, pdfPpaFilename } from "../lib/naming";
 
-const RATE_NOLEGGIO_OPTIONS = [84, 72, 60];
+const RATE_NOLEGGIO_OPTIONS = [84, 72, 60, 48, 36];
 
 // --- Esportazione "Prepara Alaska" -----------------------------------------
 // Genera il CSV nel formato richiesto dal partner "Alaska" (noleggio
@@ -1841,7 +1842,7 @@ function Dashboard({
     setCostoImpiantoProposto(v);
   }
 
-  // Numero rate del noleggio operativo (84/72/60): sceglie il tasso da
+  // Numero rate del noleggio operativo (84/72/60/48/36): sceglie il tasso da
   // applicare al costo impianto per calcolare la rata — vedi Sezione D.
   const [numeroRateNoleggio, setNumeroRateNoleggio] = useState(
     RATE_NOLEGGIO_OPTIONS.includes(Number(initialNumeroRateNoleggio)) ? Number(initialNumeroRateNoleggio) : 84
@@ -2243,6 +2244,7 @@ function Dashboard({
     componenti: componentiBenefici,
     costoAnnuoNoleggio: noleggio.costoAnnuoNoleggio,
     deduzioneAnnua: noleggio.deduzioneAnnua,
+    speseIstruttoria: noleggio.speseIstruttoria,
     anniNoleggio,
   });
   // Bolletta residua stimata mese per mese: energia acquistata dalla rete ×
@@ -2918,6 +2920,15 @@ function Dashboard({
         <div className="hint" style={{ marginTop: 8 }}>
           Beneficio impianto (€ {econ.beneficioTotale.toLocaleString("it-IT")}, dalla fase Vantaggi economici) + deduzione annua da noleggio (€ {noleggio.deduzioneAnnua.toLocaleString("it-IT")}).
         </div>
+        {noleggio.fascia && (
+          <div className="hint" style={{ marginTop: 6 }}>
+            Tasso mensile applicato: {noleggio.tassoPct.toLocaleString("it-IT", { minimumFractionDigits: 3 })}% del costo impianto (fascia € {noleggio.fascia.da.toLocaleString("it-IT")} – {noleggio.fascia.a.toLocaleString("it-IT")}, {numeroRateNoleggio} rate, valore di riscatto {NOLEGGIO_OPERATIVO_VR_PCT}%).{" "}
+            {noleggio.speseIstruttoria > 0
+              ? `Spese di istruttoria una tantum: € ${noleggio.speseIstruttoria.toLocaleString("it-IT")} (incluse nella proiezione al primo anno).`
+              : "Spese di istruttoria: nessuna per questa fascia."}
+            {noleggio.fuoriTabella && " Attenzione: l'importo è fuori dalla tabella commerciale (1.500 – 500.000 €): verifica tasso e condizioni con il partner."}
+          </div>
+        )}
 
         <div className="card" style={{ marginTop: 16 }}>
           <h3>Proiezione a 25 anni</h3>
@@ -2949,7 +2960,7 @@ function Dashboard({
                     <td>{r.anno}</td>
                     <td>€ {Math.round(r.benefici).toLocaleString("it-IT")}</td>
                     <td>{r.deduzione ? `€ ${Math.round(r.deduzione).toLocaleString("it-IT")}` : "—"}</td>
-                    <td>{r.rata ? `- € ${Math.round(r.rata).toLocaleString("it-IT")}` : "—"}</td>
+                    <td>{r.rata ? `- € ${Math.round(r.rata + (r.istruttoria || 0)).toLocaleString("it-IT")}` : "—"}</td>
                     <td className={r.cumulato < 0 ? "neg" : "pos"}>{r.cumulato < 0 ? "- " : "+ "}€ {Math.abs(Math.round(r.cumulato)).toLocaleString("it-IT")}</td>
                   </tr>
                 ))}
@@ -3599,9 +3610,12 @@ function PrintReport({
           <tbody>
             <tr><td>Costo impianto proposto (da Sezione B)</td><td className="num">€ {costoImpianto.toLocaleString("it-IT")}</td></tr>
             <tr><td>Numero rate</td><td className="num">{numeroRateNoleggio}</td></tr>
-            <tr><td>Rata noleggio mensile</td><td className="num">€ {noleggio.rataMensile.toLocaleString("it-IT")}</td></tr>
+            <tr><td>Rata noleggio mensile (tasso {noleggio.tassoPct.toLocaleString("it-IT", { minimumFractionDigits: 3 })}%, valore di riscatto {NOLEGGIO_OPERATIVO_VR_PCT}%)</td><td className="num">€ {noleggio.rataMensile.toLocaleString("it-IT")}</td></tr>
             <tr><td>Costo annuo noleggio (12 rate)</td><td className="num">€ {noleggio.costoAnnuoNoleggio.toLocaleString("it-IT")}</td></tr>
             <tr><td>Totale deduzione annua con noleggio (27,9%)</td><td className="num">€ {noleggio.deduzioneAnnua.toLocaleString("it-IT")}</td></tr>
+            {noleggio.speseIstruttoria > 0 && (
+              <tr><td>Spese di istruttoria (una tantum)</td><td className="num">€ {noleggio.speseIstruttoria.toLocaleString("it-IT")}</td></tr>
+            )}
           </tbody>
         </table>
 
