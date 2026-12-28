@@ -59,40 +59,112 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
+// Texture delle celle (solo il campo fotovoltaico: la cornice è geometria a parte).
+// Celle monocristalline half-cut (6 x 24 mezze celle), nero-blu profondo con lievi
+// variazioni di tono, 3 busbar argentati per cella e fessure bianche tra le celle.
 function texturaModulo(THREE, portrait) {
-  const W = portrait ? 340 : 588;
-  const H = portrait ? 588 : 340;
+  const lungo = 1024;
+  const corto = 580;
+  const W = portrait ? corto : lungo;
+  const H = portrait ? lungo : corto;
   const c = document.createElement("canvas");
   c.width = W;
   c.height = H;
   const g = c.getContext("2d");
-  const grad = g.createLinearGradient(0, 0, W, H);
-  grad.addColorStop(0, "#14284f");
-  grad.addColorStop(1, "#0a1630");
-  g.fillStyle = grad;
+  // backsheet bianco visibile tra le celle
+  g.fillStyle = "#dfe5ee";
   g.fillRect(0, 0, W, H);
-  // 108 mezze celle: 6 x 18 (verticale)
-  const cols = portrait ? 6 : 18;
-  const rows = portrait ? 18 : 6;
-  const pad = 12;
-  g.strokeStyle = "rgba(150,180,235,0.55)";
-  g.lineWidth = 1;
-  for (let i = 0; i <= cols; i++) {
-    const x = pad + ((W - 2 * pad) * i) / cols;
-    g.beginPath(); g.moveTo(x, pad); g.lineTo(x, H - pad); g.stroke();
+  const colsC = portrait ? 6 : 12; // celle intere lungo la larghezza del modulo
+  const rowsC = portrait ? 12 : 6;
+  const pad = 14;
+  const gap = 5;
+  const cw = (W - 2 * pad - gap * (colsC - 1)) / colsC;
+  const ch = (H - 2 * pad - gap * (rowsC - 1)) / rowsC;
+  let seme = 7;
+  const rnd = () => ((seme = (seme * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < colsC; i++) {
+    for (let j = 0; j < rowsC; j++) {
+      const x = pad + i * (cw + gap);
+      const y = pad + j * (ch + gap);
+      const v = rnd();
+      const gr = g.createLinearGradient(x, y, x + cw, y + ch);
+      gr.addColorStop(0, `rgb(${16 + v * 8},${34 + v * 12},${74 + v * 16})`);
+      gr.addColorStop(1, `rgb(${9 + v * 6},${22 + v * 10},${52 + v * 14})`);
+      g.fillStyle = gr;
+      // angoli smussati (cella monocristallina)
+      const sm = Math.min(cw, ch) * 0.09;
+      g.beginPath();
+      g.moveTo(x + sm, y);
+      g.lineTo(x + cw - sm, y);
+      g.lineTo(x + cw, y + sm);
+      g.lineTo(x + cw, y + ch - sm);
+      g.lineTo(x + cw - sm, y + ch);
+      g.lineTo(x + sm, y + ch);
+      g.lineTo(x, y + ch - sm);
+      g.lineTo(x, y + sm);
+      g.closePath();
+      g.fill();
+      // busbar (3) lungo il lato lungo della cella + taglio half-cut
+      g.strokeStyle = "rgba(190,205,230,0.55)";
+      g.lineWidth = 1.4;
+      for (let k = 1; k <= 3; k++) {
+        g.beginPath();
+        if (portrait) {
+          const px = x + (cw * k) / 4;
+          g.moveTo(px, y + 2); g.lineTo(px, y + ch - 2);
+        } else {
+          const py = y + (ch * k) / 4;
+          g.moveTo(x + 2, py); g.lineTo(x + cw - 2, py);
+        }
+        g.stroke();
+      }
+      g.strokeStyle = "rgba(160,180,215,0.35)";
+      g.lineWidth = 1;
+      g.beginPath();
+      if (portrait) { g.moveTo(x + 2, y + ch / 2); g.lineTo(x + cw - 2, y + ch / 2); }
+      else { g.moveTo(x + cw / 2, y + 2); g.lineTo(x + cw / 2, y + ch - 2); }
+      g.stroke();
+    }
   }
-  for (let j = 0; j <= rows; j++) {
-    const y = pad + ((H - 2 * pad) * j) / rows;
-    g.beginPath(); g.moveTo(pad, y); g.lineTo(W - pad, y); g.stroke();
-  }
-  // cornice in alluminio
-  g.strokeStyle = "#aab3c2";
-  g.lineWidth = 12;
-  g.strokeRect(0, 0, W, H);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   return tex;
+}
+
+// Ambiente per i riflessi sul vetro: cielo con orizzonte chiaro e terreno più scuro,
+// più un disco solare, convertito in mappa di riflessione (PMREM).
+function ambienteRiflessi(THREE, renderer) {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext("2d");
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, "#5d92d6");
+  gr.addColorStop(0.42, "#cfe2f4");
+  gr.addColorStop(0.5, "#f4f7fa");
+  gr.addColorStop(0.52, "#8d8a80");
+  gr.addColorStop(1, "#4b4a45");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 512, 256);
+  // nuvole sfumate
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 197) % 512;
+    const y = 30 + ((i * 53) % 80);
+    const rg = g.createRadialGradient(x, y, 2, x, y, 38);
+    rg.addColorStop(0, "rgba(255,255,255,0.55)");
+    rg.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = rg;
+    g.fillRect(x - 40, y - 40, 80, 80);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromEquirectangular(tex).texture;
+  tex.dispose();
+  pmrem.dispose();
+  return env;
 }
 
 function texturaCielo(THREE) {
@@ -670,35 +742,109 @@ const RoofScene3D = forwardRef(function RoofScene3D({ scena, className, stile = 
       for (const p of pannelli) gruppi[p.portrait ? "true" : "false"].push(p);
       const dummy = new THREE.Object3D();
       dummy.rotation.order = "YXZ";
+      const envRiflessi = ambienteRiflessi(THREE, renderer);
+      const dimM = { ...MODULO, ...(scena.modulo || {}) };
+      const FR = 0.035; // larghezza visibile della cornice (m)
+      const matCornice = new THREE.MeshStandardMaterial({ color: 0xc4cad3, metalness: 0.85, roughness: 0.32, envMap: envRiflessi, envMapIntensity: 0.9 });
+      const matStruttura = new THREE.MeshStandardMaterial({ color: 0x9ea6b1, metalness: 0.8, roughness: 0.45 });
+      const matZavorra = new THREE.MeshStandardMaterial({ color: 0x9a9a96, roughness: 0.95, metalness: 0 });
+      const matScatola = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.7 });
+      const mTmp = new THREE.Matrix4();
+      const mLoc = new THREE.Matrix4();
+      const mOut = new THREE.Matrix4();
+      const locale = (x, y, z) => mLoc.makeTranslation(x, y, z);
+
       for (const portrait of [true, false]) {
         const lista = gruppi[portrait ? "true" : "false"];
         if (!lista.length) continue;
-        const dimM = { ...MODULO, ...(scena.modulo || {}) };
         const w = portrait ? dimM.w : dimM.l; // lungo la fila (x locale)
         const s = portrait ? dimM.l : dimM.w; // lungo la pendenza (z locale)
-        const geo = new THREE.BoxGeometry(w, dimM.t, s);
-        // texture solo sulla faccia superiore (indice 2 = +Y)
-        const mats = [0, 1, 2, 3, 4, 5].map((i) =>
-          i === 2
-            ? new THREE.MeshStandardMaterial({ map: texturaModulo(THREE, portrait), metalness: 0.4, roughness: 0.28 })
-            : new THREE.MeshStandardMaterial({ color: 0xaab3c2, metalness: 0.6, roughness: 0.4 })
-        );
-        const mesh = new THREE.InstancedMesh(geo, mats, lista.length);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
+
+        // cornice in alluminio (tutto il modulo, spessore reale)
+        const cornice = new THREE.InstancedMesh(new THREE.BoxGeometry(w, dimM.t, s), matCornice, lista.length);
+        // campo fotovoltaico: vetro con celle, leggermente in rilievo rispetto alla cornice
+        const geoCelle = new THREE.PlaneGeometry(w - 2 * FR, s - 2 * FR);
+        geoCelle.rotateX(-Math.PI / 2);
+        const matCelle = new THREE.MeshPhysicalMaterial({
+          map: texturaModulo(THREE, portrait),
+          metalness: 0.15,
+          roughness: 0.32,
+          clearcoat: 0.6,
+          clearcoatRoughness: 0.1,
+          envMap: envRiflessi,
+          envMapIntensity: 0.32,
+        });
+        const celle = new THREE.InstancedMesh(geoCelle, matCelle, lista.length);
+        // scatola di giunzione sul retro
+        const scatola = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.035, 0.1), matScatola, lista.length);
+        // guide di montaggio (2 per modulo, lungo la pendenza)
+        const guide = new THREE.InstancedMesh(new THREE.BoxGeometry(0.04, 0.035, s * 0.96), matStruttura, lista.length * 2);
+        // piedini/zavorre per i moduli inclinati su tetto piano
+        const nPiano = lista.filter((p) => (aree[p.areaIdx] || aree[0]).tipo !== "falda").length;
+        const zavorre = nPiano ? new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), matZavorra, nPiano) : null;
+        // fiancate triangolari della struttura (profilo in z/y, estrusa lungo x)
+        let gambe = null;
+        if (nPiano) {
+          const tri = new THREE.Shape();
+          tri.moveTo(0.5, 0); tri.lineTo(-0.5, 0); tri.lineTo(-0.5, 1); tri.closePath();
+          const gTri = new THREE.ExtrudeGeometry(tri, { depth: 1, bevelEnabled: false });
+          gTri.translate(0, 0, -0.5);
+          gTri.rotateY(Math.PI / 2); // estrusione lungo x, profilo nel piano z/y
+          gambe = new THREE.InstancedMesh(gTri, matStruttura, nPiano * 2);
+        }
+
+        let iP = 0;
         lista.forEach((p, i) => {
           const area = aree[p.areaIdx] || aree[0];
           const beta = p.tilt * DEG;
           const base = quota(area, p.cx, p.cy);
+          const falda = area.tipo === "falda";
           // piano: file inclinate sollevate da terra (zavorre); falda: sul manto
-          const rialzo = area.tipo === "falda" ? 0.14 : 0.15 + (s / 2) * Math.sin(beta);
+          const rialzo = falda ? 0.14 : 0.15 + (s / 2) * Math.sin(beta);
           dummy.position.set(p.cx, base + rialzo, -p.cy);
           dummy.rotation.set(beta, Math.PI - p.az * DEG, 0);
+          dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
-          mesh.setMatrixAt(i, dummy.matrix);
+          const M = dummy.matrix;
+          cornice.setMatrixAt(i, M);
+          celle.setMatrixAt(i, mTmp.copy(M).multiply(locale(0, dimM.t / 2 + 0.002, 0)));
+          scatola.setMatrixAt(i, mTmp.copy(M).multiply(locale(0, -dimM.t / 2 - 0.02, -s * 0.12)));
+          guide.setMatrixAt(i * 2, mTmp.copy(M).multiply(locale(-w * 0.27, -dimM.t / 2 - 0.02, 0)));
+          guide.setMatrixAt(i * 2 + 1, mTmp.copy(M).multiply(locale(w * 0.27, -dimM.t / 2 - 0.02, 0)));
+          if (!falda && zavorre && gambe) {
+            const th = Math.sin(beta);
+            const run = s * Math.cos(beta); // lunghezza in orizzontale
+            const hAlto = Math.max(0.12, 0.15 + s * th - 0.04);
+            const ang = Math.PI - p.az * DEG;
+            const sinA = Math.sin(ang), cosA = Math.cos(ang);
+            // z locale (+ = bordo basso) -> mondo; x locale -> mondo
+            const aMondo = (lx, lz) => [p.cx + lx * cosA + lz * sinA, -p.cy - lx * sinA + lz * cosA];
+            // zavorra in cemento sotto il bordo basso
+            const [zx, zz] = aMondo(0, (run / 2) * 0.98 - 0.12);
+            dummy.position.set(zx, base + 0.05, zz);
+            dummy.rotation.set(0, ang, 0);
+            dummy.scale.set(w * 0.92, 0.1, 0.26);
+            dummy.updateMatrix();
+            zavorre.setMatrixAt(iP, dummy.matrix);
+            // due fiancate triangolari
+            for (let k = 0; k < 2; k++) {
+              const [gx, gz] = aMondo((k === 0 ? -1 : 1) * w * 0.27, 0);
+              dummy.position.set(gx, base, gz);
+              dummy.rotation.set(0, ang, 0);
+              dummy.scale.set(0.03, hAlto, run);
+              dummy.updateMatrix();
+              gambe.setMatrixAt(iP * 2 + k, dummy.matrix);
+            }
+            iP++;
+          }
         });
-        mesh.instanceMatrix.needsUpdate = true;
-        scene.add(mesh);
+        for (const m of [cornice, celle, scatola, guide, zavorre, gambe]) {
+          if (!m) continue;
+          m.instanceMatrix.needsUpdate = true;
+          m.castShadow = m !== celle;
+          m.receiveShadow = true;
+          scene.add(m);
+        }
       }
 
       /* -------------------------------------------------- camera + controlli */
