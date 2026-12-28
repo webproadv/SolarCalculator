@@ -109,7 +109,7 @@ const ANNI_STAMPA = [1, 2, 3, 5, 7, 10, 12, 15, 20, 25];
 
 // Sezione "Acquisto diretto": cosa spende e cosa incassa il cliente.
 export function SezioneAcquisto({ titolo = "Acquisto diretto", lettera, pagina, totale, consulente, company, a, kwp, batteriaKwh, econ, opzioni, children }) {
-  const { p, semplice, iper, conIper, costo } = a;
+  const { p, semplice, iper, conIper, costo, costoBase, maggiorazione3Sun: extra3Sun } = a;
   const beneficio = econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER;
   const righe = p.righe.filter((r) => ANNI_STAMPA.includes(r.anno));
   const senza = Object.fromEntries(semplice.righe.map((r) => [r.anno, r.cumulato]));
@@ -124,6 +124,12 @@ export function SezioneAcquisto({ titolo = "Acquisto diretto", lettera, pagina, 
       <h2 className="pr-h2"><span className="pr-section-tag pr-tag-acquisto">{lettera}</span>Soluzione economica — {titolo}</h2>
       <p className="pr-lead" style={{ marginBottom: 10 }}>Il cliente acquista l&apos;impianto, incassa tutti i benefici energetici e ammortizza il costo ai fini fiscali. Valori IVA esclusa.</p>
 
+      {extra3Sun > 0 && (
+        <p className="pr-note" style={{ margin: "0 0 8px", fontSize: 10, fontWeight: 700 }}>
+          Listino maggiorato a causa dell&apos;obbligo di utilizzare pannelli 3Sun ad alta efficienza prodotti in Italia, che hanno un costo maggiore.
+        </p>
+      )}
+
       <div className="pb-kpis">
         <div className="pb-kpi"><span className="v">{eur(costo)}</span><span className="l">Investimento{kwp > 0 ? ` · ${eur(costo / kwp)}/kWp` : ""}</span></div>
         <div className="pb-kpi"><span className="v">{eur(beneficio)}</span><span className="l">Beneficio energetico 1° anno</span></div>
@@ -134,7 +140,13 @@ export function SezioneAcquisto({ titolo = "Acquisto diretto", lettera, pagina, 
       <h3 className="pr-h3" style={{ marginTop: 10 }}>Investimento e beneficio del primo anno</h3>
       <table className="pr-table">
         <tbody>
-          <tr><td>Prezzo dell&apos;impianto (IVA esclusa) — {grp(kwp, 2)} kWp{batteriaKwh > 0 ? ` + accumulo ${grp(batteriaKwh)} kWh` : ""}</td><td className="num">{eur(costo)}</td></tr>
+          {extra3Sun > 0 && (
+            <>
+              <tr><td>Prezzo di listino dell&apos;impianto (IVA esclusa) — {grp(kwp, 2)} kWp{batteriaKwh > 0 ? ` + accumulo ${grp(batteriaKwh)} kWh` : ""}</td><td className="num">{eur(costoBase)}</td></tr>
+              <tr><td>Maggiorazione pannelli 3Sun ({grp(ACQUISTO_DEFAULTS.maggiorazioneIperEurKwp)} €/kWp × {grp(kwp, 2)} kWp)</td><td className="num">{eur(extra3Sun)}</td></tr>
+            </>
+          )}
+          <tr><td>{extra3Sun > 0 ? "Investimento con iperammortamento" : "Prezzo dell'impianto (IVA esclusa)"} — {grp(kwp, 2)} kWp{batteriaKwh > 0 ? ` + accumulo ${grp(batteriaKwh)} kWh` : ""}</td><td className="num">{eur(costo)}</td></tr>
           <tr><td>Risparmio in bolletta</td><td className="num">{eur(econ.risparmioBolletta)}</td></tr>
           <tr><td>Ricavo GSE (ritiro dedicato)</td><td className="num">{eur(econ.ricavoGSE)}</td></tr>
           <tr><td>Ricavo CER</td><td className="num">{eur(econ.ricavoCER)}</td></tr>

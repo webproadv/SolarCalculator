@@ -43,7 +43,7 @@ export default function AcquistoSection({
 
   const costoImpianto = num(costo);
   const beneficio = econ.risparmioBolletta + econ.ricavoGSE + econ.ricavoCER;
-  const { haAccumulo, iper, semplice, p, conIper } = analisiAcquisto({
+  const { haAccumulo, iper, semplice, p, conIper, costo: costoTot, costoBase, maggiorazione3Sun: extra3Sun } = analisiAcquisto({
     costoImpianto,
     componenti: { risparmioBolletta: econ.risparmioBolletta, ricavoGSE: econ.ricavoGSE, ricavoCER: econ.ricavoCER },
     kwp,
@@ -96,7 +96,7 @@ export default function AcquistoSection({
               <div className="d">Senza ammortamento: {semplice.rientro ?? "—"} anni</div>
             </div>
             <div className="acq-box">
-              <div className="v">{kwp > 0 ? euro(costoImpianto / kwp) : "—"}</div>
+              <div className="v">{kwp > 0 ? euro(costoTot / kwp) : "—"}</div>
               <div className="l">Prezzo per kWp</div>
               <div className="d">
                 {kwp.toLocaleString("it-IT")} kWp{haAccumulo ? `, accumulo ${batteriaKwh.toLocaleString("it-IT")} kWh` : ""}
@@ -109,6 +109,16 @@ export default function AcquistoSection({
           <div className="card" style={{ marginTop: 16 }}>
             <h3>Fiscalità</h3>
             <div className="card-note">L&apos;ammortamento ordinario è sempre incluso; puoi aggiungere l&apos;iperammortamento</div>
+            {conIper && extra3Sun > 0 && (
+              <div className="ppa-alert warn" style={{ marginTop: 12 }}>
+                ⚠️
+                <div>
+                  <b>Listino maggiorato a causa dell&apos;obbligo di utilizzare pannelli 3Sun ad alta efficienza prodotti in Italia, che hanno un costo maggiore.</b>
+                  <br />
+                  Prezzo {euro(costoBase)} + maggiorazione {ACQUISTO_DEFAULTS.maggiorazioneIperEurKwp} €/kWp × {kwp.toLocaleString("it-IT")} kWp = {euro(extra3Sun)} → investimento con iperammortamento {euro(costoTot)}.
+                </div>
+              </div>
+            )}
             <div className="mode-tabs-fisco" role="group" aria-label="Fiscalità">
               {MODI_FISCALI.map((m) => (
                 <button
@@ -250,8 +260,8 @@ export default function AcquistoSection({
                     <td />
                     <td />
                     {conIper && <td />}
-                    <td className="neg">- {euro(costoImpianto)}</td>
-                    <td className="neg">- {euro(costoImpianto)}</td>
+                    <td className="neg">- {euro(costoTot)}</td>
+                    <td className="neg">- {euro(costoTot)}</td>
                   </tr>
                   {righe.map((r) => (
                     <tr key={r.anno}>
