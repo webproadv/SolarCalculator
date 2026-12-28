@@ -25,6 +25,9 @@ calcoli e parametri normativi (scaglioni, massimali, coefficiente accumulo, sogl
 ### Bolletta in foto o PDF (step Consumi)
 Nello step "Consumi" si può caricare una **foto** (anche scattata dal cellulare) oppure il **PDF** scaricato dal portale del fornitore, anche trascinandolo nell'area tratteggiata. Il PDF viene inviato così com'è a Claude (documento: testo digitale + pagine come immagini, tutte le pagine) da `/api/ocr-bolletta`, con la stessa estrazione di fasce, consumo annuo, spesa e andamento mensile delle foto; la tabella mensile va comunque verificata e confermata. Limite: PDF fino a 4 MB (limite del corpo delle funzioni su Vercel), altrimenti l'app lo segnala e suggerisce una foto o un PDF più leggero. Richiede `ANTHROPIC_API_KEY`.
 
+### Noleggio operativo: tassi e spese di istruttoria
+Tabella commerciale (aggiornata il 28/12/2026) in `lib/calc.js`, `NOLEGGIO_OPERATIVO_FASCE`: tassi mensili in % del costo impianto per 36/48/60/72/84 rate (valore di riscatto 1,0%) in 6 fasce di importo (1.500–10.000, –25.000, –50.000, –100.000, –250.000, –500.000 €; il limite superiore è incluso). Rata = costo impianto × tasso ÷ 100; deduzione annua = rata × 12 × 27,9%. Spese di istruttoria una tantum: 0 € fino a 100.000 €, 150 € da 100.000,01 a 250.000 €, 350 € da 250.000,01 a 500.000 €; sono mostrate in dashboard e PDF e sottratte nel primo anno della proiezione. Fuori tabella (sotto 1.500 € o sopra 500.000 €) si usa la fascia più vicina con un avviso.
+
 ## Stato attuale
 
 Questo è un **MVP funzionante in "modalità demo"**: senza le chiavi API configurate, ogni step usa dati di esempio (con banner `DATI DI ESEMPIO` in dashboard) così l'intero flusso — dal form ai risultati — è testabile end-to-end da subito. Con le chiavi configurate (vedi sotto), ogni step passa a dati reali.

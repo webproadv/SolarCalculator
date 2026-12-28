@@ -265,7 +265,10 @@ export function SezionePpa({ lettera, pagina, totale, consulente, company, r, pr
 // Proiezione del noleggio (PDF): benefici che crescono, rata fissa, saldo in euro di oggi.
 const ANNI_NOLEGGIO = [1, 5, 10, 15, 20, 25];
 export function ProiezioneNoleggioPdf({ prn, anniNoleggio }) {
-  const righe = prn.righe.filter((r) => ANNI_NOLEGGIO.includes(r.anno) || r.anno === anniNoleggio);
+  // Con le spese di istruttoria la pagina ha una riga in più nella tabella dei dati:
+  // per restare in una pagina si toglie l'anno 15 dalla proiezione.
+  const compatta = prn.righe[0]?.istruttoria > 0;
+  const righe = prn.righe.filter((r) => (ANNI_NOLEGGIO.includes(r.anno) && !(compatta && r.anno === 15)) || r.anno === anniNoleggio);
   const saldo = (v) => `${v < 0 ? "− " : "+ "}${eur(Math.abs(v))}`;
   return (
     <>
@@ -286,14 +289,14 @@ export function ProiezioneNoleggioPdf({ prn, anniNoleggio }) {
               <td>{r.anno}</td>
               <td className="num">{eur(r.benefici)}</td>
               <td className="num">{r.deduzione ? eur(r.deduzione) : "—"}</td>
-              <td className="num">{r.rata ? `− ${eur(r.rata)}` : "—"}</td>
+              <td className="num">{r.rata ? `− ${eur(r.rata + (r.istruttoria || 0))}` : "—"}</td>
               <td className="num">{saldo(r.cumulato)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="pr-note" style={{ margin: "3px 0 0", fontSize: 8 }}>
-        Importi dell&apos;anno indicato; saldo cumulato in euro di oggi. {descrizioneIpotesi(IPOTESI)}
+        Importi dell&apos;anno indicato; saldo cumulato in euro di oggi.{prn.righe[0]?.istruttoria > 0 ? ` L'anno 1 include € ${Math.round(prn.righe[0].istruttoria).toLocaleString("it-IT")} di spese di istruttoria.` : ""} {descrizioneIpotesi(IPOTESI)}
       </p>
     </>
   );
